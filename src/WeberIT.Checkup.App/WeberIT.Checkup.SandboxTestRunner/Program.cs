@@ -14,7 +14,7 @@ namespace WeberIT.Checkup.SandboxTestRunner;
 ///
 /// Eigenständiger C#-Sandbox-TestRunner.
 ///
-/// 193 aktive Sicherheits- und Regressionstests:
+/// 201 aktive Sicherheits- und Regressionstests:
 ///
 /// - 56 Windows-Temp-Sicherheitstests.
 /// - 13 Bereinigungs-Zwischenprüfungstests.
@@ -343,7 +343,7 @@ internal static class Program
                 "========================================");
 
             Console.WriteLine(
-                " ERGEBNIS: ALLE 193 TESTS BESTANDEN");
+                " ERGEBNIS: ALLE 201 TESTS BESTANDEN");
 
             Console.WriteLine(
                 "========================================");

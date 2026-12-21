@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using WeberIT.Checkup.App.Models;
+using WeberIT.Checkup.App.Services.Updates;
 
 namespace WeberIT.Checkup.App.Views.Dialogs;
 
@@ -26,7 +27,7 @@ public sealed class ManualProgramUpdateVerificationDialog : Window
         var panel = new StackPanel { Margin = new Thickness(24) };
         panel.Children.Add(new TextBlock
         {
-            Text = "Bestätigen Sie nur eine tatsächlich überprüfte installierte Zielversion (z. B. im Info-Dialog des Programms). Eine manuelle Bestätigung ersetzt keine zuverlässige WinGet-Abschlussprüfung.",
+            Text = "Bestätigen Sie nur die tatsächlich installierte Version (z. B. im Info-Dialog des Programms). Eine manuelle Bestätigung ersetzt keine zuverlässige WinGet-Abschlussprüfung.",
             TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 16)
         });
         foreach (var item in candidates)
@@ -36,9 +37,9 @@ public sealed class ManualProgramUpdateVerificationDialog : Window
                 Tag = item
             });
         _packages.SelectedIndex = candidates.Count == 1 ? 0 : -1;
-        AddField(panel, "Programm aus Eingangsscan", _packages);
+        AddField(panel, "Programm aus aktueller Prüfliste", _packages);
         _version.MaxLength = 200;
-        AddField(panel, "Tatsächlich überprüfte installierte Version (exakte Zielversion)", _version);
+        AddField(panel, "Installierte Version (Zielversion oder neuer)", _version);
         _evidence.MaxLength = 1000;
         _evidence.AcceptsReturn = true;
         _evidence.TextWrapping = TextWrapping.Wrap;
@@ -56,10 +57,10 @@ public sealed class ManualProgramUpdateVerificationDialog : Window
         save.Click += (_, _) =>
         {
             if (_packages.SelectedItem is not ComboBoxItem { Tag: AvailableProgramUpdate update }
-                || !string.Equals(_version.Text.Trim(), update.AvailableVersion.Trim(), StringComparison.OrdinalIgnoreCase)
+                || !ProgramVersionComparison.MeetsTarget(_version.Text, update.AvailableVersion)
                 || string.IsNullOrWhiteSpace(_evidence.Text))
             {
-                _error.Text = "Bitte Programm, exakte Zielversion und Prüfquelle angeben.";
+                _error.Text = "Bitte Programm und Prüfquelle angeben. Zulässig sind die Zielversion oder eine höhere numerische Version mit gleich vielen Teilen, z. B. 2.10 statt 2.9.";
                 return;
             }
             SelectedUpdate = update;

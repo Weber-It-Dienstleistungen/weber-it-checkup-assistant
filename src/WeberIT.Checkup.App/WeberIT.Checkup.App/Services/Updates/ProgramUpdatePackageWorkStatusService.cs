@@ -121,6 +121,31 @@ public static class ProgramUpdatePackageWorkStatusService
                 continue;
             }
 
+            var confirmation = taskList.Tasks
+                .SelectMany(task => ManualProgramUpdateVerificationService.FindProofs(task, update))
+                .OrderByDescending(action => action.FinishedAt)
+                .FirstOrDefault();
+            if (confirmation?.ManualProgramUpdateVerification is { } proof)
+            {
+                var comparison = ProgramVersionComparison.Compare(proof.ObservedVersion, update.AvailableVersion);
+                if (comparison is null or >= 0)
+                {
+                    var conflict = comparison is null || analysisAt >= confirmation.FinishedAt;
+                    statuses.Add(new ProgramUpdatePackageWorkStatus
+                    {
+                        Update = update,
+                        State = conflict ? ProgramUpdatePackageWorkState.SourceConflict
+                            : ProgramUpdatePackageWorkState.ManuallyConfirmed,
+                        Explanation = comparison is null
+                            ? $"Bestätigt: {proof.ObservedVersion}. WinGet-Ziel {update.AvailableVersion} nicht sicher vergleichbar."
+                            : conflict
+                                ? $"Bestätigt: {proof.ObservedVersion}. WinGet meldet weiterhin Ziel {update.AvailableVersion}."
+                                : $"Version {proof.ObservedVersion} manuell bestätigt. WinGet-Kontrolle ausstehend."
+                    });
+                    continue;
+                }
+            }
+
             var matchingAttempts =
                 attempts
                     .Where(attempt =>
@@ -142,7 +167,8 @@ public static class ProgramUpdatePackageWorkStatusService
                 CreateWorkStatus(
                     update,
                     latestAttempt,
-                    analysisAt));
+                    analysisAt,
+                    confirmation is not null));
         }
 
         return statuses;
@@ -152,7 +178,8 @@ public static class ProgramUpdatePackageWorkStatusService
         CreateWorkStatus(
             AvailableProgramUpdate update,
             ProgramUpdateCommandAttempt? attempt,
-            DateTimeOffset analysisAt)
+            DateTimeOffset analysisAt,
+            bool newerTarget)
     {
         if (attempt is null)
         {
@@ -161,10 +188,12 @@ public static class ProgramUpdatePackageWorkStatusService
                 Update = update,
 
                 State =
-                    ProgramUpdatePackageWorkState.Pending,
+                    newerTarget ? ProgramUpdatePackageWorkState.NewTarget
+                        : ProgramUpdatePackageWorkState.Pending,
 
-                Explanation =
-                    "Für diese erkannte Aktualisierung "
+                Explanation = newerTarget
+                    ? "WinGet bietet eine höhere Version als die bereits bestätigte an."
+                    : "Für diese erkannte Aktualisierung "
                     + "ist seit dem aktuellen WinGet-Scan "
                     + "kein technischer Einzelversuch "
                     + "dokumentiert."
@@ -591,7 +620,13 @@ public enum ProgramUpdatePackageWorkState
 
     NeedsReview = 4,
 
-    NotAssessable = 5
+    NotAssessable = 5,
+
+    ManuallyConfirmed = 6,
+
+    SourceConflict = 7,
+
+    NewTarget = 8
 }
 
 /// <summary>
@@ -623,6 +658,7 @@ public sealed class ProgramUpdatePackageWorkStatus
     public bool CanOfferInstallation =>
         State is
             ProgramUpdatePackageWorkState.Pending
+            or ProgramUpdatePackageWorkState.NewTarget
             or ProgramUpdatePackageWorkState.Failed
             or ProgramUpdatePackageWorkState.NotStarted;
 
@@ -638,11 +674,17 @@ public sealed class ProgramUpdatePackageWorkStatus
     public bool NeedsManualReview =>
         State is
             ProgramUpdatePackageWorkState.NeedsReview
+            or ProgramUpdatePackageWorkState.SourceConflict
             or ProgramUpdatePackageWorkState.NotAssessable;
 
     public string StatusText =>
         State switch
         {
+            ProgramUpdatePackageWorkState.ManuallyConfirmed
+                or ProgramUpdatePackageWorkState.SourceConflict => Explanation,
+
+            ProgramUpdatePackageWorkState.NewTarget => "Neuer Updatebedarf",
+
             ProgramUpdatePackageWorkState.Pending =>
                 "Update offen",
 

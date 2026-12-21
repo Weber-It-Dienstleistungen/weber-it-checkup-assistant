@@ -775,7 +775,7 @@ public partial class ProgramUpdatesCard : UserControl
         {
             var candidates = ManualProgramUpdateVerificationService.GetCandidates(session, visit);
             if (candidates.Count == 0)
-                throw new InvalidOperationException("Keine eindeutig zuordenbare Aktualisierung aus dem Eingangsscan verfügbar.");
+                throw new InvalidOperationException("Keine eindeutig zuordenbare Aktualisierung aus einer zuverlässigen Prüfung verfügbar.");
 
             var dialog = new ManualProgramUpdateVerificationDialog(candidates)
             {

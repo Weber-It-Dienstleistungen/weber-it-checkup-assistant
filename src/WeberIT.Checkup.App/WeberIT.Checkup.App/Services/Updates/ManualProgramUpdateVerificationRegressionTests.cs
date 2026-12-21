@@ -61,14 +61,121 @@ public static class ManualProgramUpdateVerificationRegressionTests
             info.IsAnalysisSuccessful = false;
             Require(info.EmptyUpdateListText.Contains("Keine auswertbare"));
         });
+        Run("Edge akzeptiert die neuere Herstellerversion und sperrt eine Wiederholung", () =>
+        {
+            var (session, visit, update) = Scenario("159.0.4402.70");
+            var task = session.TaskList.Tasks.Single();
+            var builder = new Tasks.ProgramUpdateActionPlanBuilder();
+            var selection = new ProgramUpdateActionSelection { PackageId = update.PackageId, Source = update.Source };
+            builder.Build(task, session.ProgramUpdateInformation, [selection]);
+            var action = ManualProgramUpdateVerificationService.CreateResult(session, visit,
+                update, "159.0.4402.72", "Edge – Info", DateTimeOffset.Now);
+            session.TaskList.AddTaskActionResult(task, action);
+            var restored = CheckupSnapshot.Capture(session).RestoreAsSession();
+            var status = ProgramUpdatePackageWorkStatusService.Evaluate(
+                restored.ProgramUpdateInformation, restored.TaskList).Single();
+            Require(status.State == ProgramUpdatePackageWorkState.ManuallyConfirmed
+                && !status.CanOfferInstallation && status.Explanation.Contains("159.0.4402.72"));
+            Reject(() => builder.Build(task, session.ProgramUpdateInformation, [selection]));
+            Require(ManualProgramUpdateVerificationService.GetCandidates(session, visit).Count == 0);
+        });
+        Run("Numerische Komponenten statt alphabetischer Reihenfolge", () =>
+        {
+            Require(ProgramVersionComparison.MeetsTarget("2.10", "2.9"));
+            Require(!ProgramVersionComparison.MeetsTarget("2.9", "2.10"));
+            Require(ProgramVersionComparison.MeetsTarget("2026.12.21.1.10", "2026.12.21.1.9"));
+        });
+        Run("Unbekannte Schemata werden nicht automatisch geordnet", () =>
+        {
+            Require(!ProgramVersionComparison.MeetsTarget("3.0-beta", "2.0"));
+            Require(!ProgramVersionComparison.MeetsTarget("2.1.0", "2.0"));
+            Require(!ProgramVersionComparison.MeetsTarget("Unknown", "Unknown"));
+            Require(!ProgramVersionComparison.MeetsTarget("2..3", "2.0.1"));
+            Require(ProgramVersionComparison.MeetsTarget("2.0-rc1", "2.0-rc1"));
+        });
+        Run("Spätere WinGet-Meldung trotz Herstellerbestätigung zeigt Konflikt", () =>
+        {
+            var (session, visit, update) = Scenario();
+            Confirm(session, visit, update);
+            var scan = Rescan(visit, "2.1");
+            var status = ProgramUpdatePackageWorkStatusService.Evaluate(scan.ScanInformation, session.TaskList).Single();
+            Require(status.State == ProgramUpdatePackageWorkState.SourceConflict
+                && status.NeedsManualReview && !status.CanOfferInstallation);
+            Require(ManualProgramUpdateVerificationService.GetCandidates(session, visit).Count == 0);
+        });
+        Run("Neues Ziel nach Bestätigung bleibt bearbeitbar", () =>
+        {
+            var (session, visit, update) = Scenario();
+            Confirm(session, visit, update);
+            var scan = Rescan(visit, "2.3");
+            var status = ProgramUpdatePackageWorkStatusService.Evaluate(scan.ScanInformation, session.TaskList).Single();
+            Require(status.CanOfferInstallation && status.State == ProgramUpdatePackageWorkState.NewTarget);
+            Require(ManualProgramUpdateVerificationService.GetCandidates(session, visit).Single().AvailableVersion == "2.3");
+            Require(visit.BeforeCheckup.ProgramUpdateInformation.AvailableUpdates.Single().AvailableVersion == "2.0");
+            Reject(() => ManualProgramUpdateVerificationService.CreateResult(session, visit,
+                update, "2.3", "Info", DateTimeOffset.Now));
+        });
+        Run("Zuverlässiger Nullbefund entfernt alte Kandidaten ohne Veränderung des Eingangs", () =>
+        {
+            var (session, visit, _) = Scenario();
+            Rescan(visit, null);
+            Require(ManualProgramUpdateVerificationService.GetCandidates(session, visit).Count == 0);
+            Require(visit.BeforeCheckup.ProgramUpdateInformation.AvailableUpdateCount == 1);
+        });
+        Run("Fehlerhafte oder fremde Zwischenprüfung liefert keine Freigabe", () =>
+        {
+            var (session, visit, _) = Scenario();
+            var scan = Rescan(visit, "2.1");
+            scan.ScanInformation.IsResultTruncated = true;
+            Require(ManualProgramUpdateVerificationService.GetCandidates(session, visit).Count == 0);
+            scan.ScanInformation.IsResultTruncated = false;
+            scan.CustomerCheckupVisitId = Guid.NewGuid();
+            Require(ManualProgramUpdateVerificationService.GetCandidates(session, visit).Count == 0);
+        });
+        Run("Andere Paketquelle und fehlgeschlagene Bestätigung sperren keine Installation", () =>
+        {
+            var (session, visit, update) = Scenario();
+            Confirm(session, visit, update);
+            var scan = Rescan(visit, "2.0");
+            var package = scan.ScanInformation.AvailableUpdates.Single();
+            package.Source = "other";
+            Require(ProgramUpdatePackageWorkStatusService.Evaluate(scan.ScanInformation, session.TaskList).Single().CanOfferInstallation);
+            package.Source = update.Source;
+            session.TaskList.Tasks.Single().ActionResults.Single().Status = CheckupTaskActionStatus.Failed;
+            Require(ProgramUpdatePackageWorkStatusService.Evaluate(scan.ScanInformation, session.TaskList).Single().CanOfferInstallation);
+        });
         return $"Alle {results.Count} manuellen Versionspruefungs-Regressionstests erfolgreich."
             + Environment.NewLine + string.Join(Environment.NewLine, results);
     }
 
-    private static (CheckupSession, CustomerCheckupVisit, AvailableProgramUpdate) Scenario()
+    private static void Confirm(CheckupSession session, CustomerCheckupVisit visit, AvailableProgramUpdate update)
+    {
+        var result = ManualProgramUpdateVerificationService.CreateResult(session, visit,
+            update, "2.2", "Hersteller", DateTimeOffset.Now.AddMinutes(-2));
+        session.TaskList.AddTaskActionResult(session.TaskList.Tasks.Single(), result);
+    }
+
+    private static ProgramUpdateIntermediateScan Rescan(CustomerCheckupVisit visit, string? target)
+    {
+        var scan = new ProgramUpdateIntermediateScan
+        {
+            CustomerCheckupVisitId = visit.Id,
+            ScanInformation = new ProgramUpdateInformation
+            {
+                IsWingetAvailable = true, IsAnalysisPerformed = true, IsAnalysisSuccessful = true,
+                AnalysisDate = DateTime.Now.AddMinutes(-1), AvailableUpdateCount = target is null ? 0 : 1,
+                AvailableUpdates = target is null ? [] : [new AvailableProgramUpdate
+                { PackageId = "Example.App", Source = "winget", InstalledVersion = "1.0", AvailableVersion = target }]
+            }
+        };
+        visit.ProgramUpdateIntermediateScans.Add(scan);
+        return scan;
+    }
+
+    private static (CheckupSession, CustomerCheckupVisit, AvailableProgramUpdate) Scenario(string target = "2.0")
     {
         var update = new AvailableProgramUpdate
-        { PackageId = "Example.App", Source = "winget", Name = "Test", InstalledVersion = "1.0", AvailableVersion = "2.0" };
+        { PackageId = "Example.App", Source = "winget", Name = "Test", InstalledVersion = "1.0", AvailableVersion = target };
         var session = new CheckupSession
         {
             ScanDate = DateTime.Now.AddMinutes(-5),

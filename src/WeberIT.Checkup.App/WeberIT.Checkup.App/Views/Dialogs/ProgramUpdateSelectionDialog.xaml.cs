@@ -256,6 +256,19 @@ public partial class ProgramUpdateSelectionDialog :
         var messages =
             new List<string>();
 
+        var confirmed = statuses.Count(status => status.State == ProgramUpdatePackageWorkState.ManuallyConfirmed);
+        if (confirmed > 0)
+            messages.Add($"Manuell bestätigt und von erneuter Installation ausgenommen: {confirmed}.");
+
+        var conflicts = statuses.Where(status => status.State == ProgramUpdatePackageWorkState.SourceConflict).ToList();
+        if (conflicts.Count > 0)
+        {
+            var names = string.Join(", ", conflicts.Take(5).Select(status => status.Update.PackageId));
+            messages.Add($"Abweichende Versionsangaben bei {names}"
+                + (conflicts.Count > 5 ? " und weiteren Paketen" : "")
+                + ". Quellen manuell prüfen. Keine erneute Installation.");
+        }
+
         if (awaitingCount > 0)
         {
             messages.Add(

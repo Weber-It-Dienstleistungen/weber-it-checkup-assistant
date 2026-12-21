@@ -565,6 +565,14 @@ public sealed class ProgramUpdateTaskDescriptionConverter :
                 DescribeAwaitingVerification);
         }
 
+        var confirmed = statuses.Where(status =>
+            status.State == ProgramUpdatePackageWorkState.ManuallyConfirmed).ToList();
+        if (confirmed.Count > 0)
+        {
+            AppendGroup(builder, "MANUELL BESTÄTIGT", confirmed,
+                status => GetPackageName(status.Update) + " – " + status.Explanation);
+        }
+
         if (needingReview.Count > 0)
         {
             AppendGroup(
@@ -702,6 +710,9 @@ public sealed class ProgramUpdateTaskDescriptionConverter :
 
         return status.State switch
         {
+            ProgramUpdatePackageWorkState.NewTarget =>
+                text + " – neuer Updatebedarf nach Versionsbestätigung",
+
             ProgramUpdatePackageWorkState.Failed =>
                 text
                 + " – letzter Versuch fehlgeschlagen"

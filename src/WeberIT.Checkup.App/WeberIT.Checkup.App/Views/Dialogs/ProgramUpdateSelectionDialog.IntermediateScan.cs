@@ -544,6 +544,8 @@ public partial class ProgramUpdateSelectionDialog
                     + "WinGet-Updates erkannt."
             };
 
+        var notice = BuildFilterNotice(ProgramUpdatePackageWorkStatusService.Evaluate(
+            result.ScanInformation, _taskList));
         _intermediateStatusText =
             "WinGet-Zwischenprüfung vom "
             + result.RecordedAt
@@ -555,7 +557,8 @@ public partial class ProgramUpdateSelectionDialog
             + Environment.NewLine
             + "Die Installationsarbeitsliste "
             + "wurde anhand des aktuellen "
-            + "WinGet-Befunds neu berechnet.";
+            + "WinGet-Befunds neu berechnet."
+            + (string.IsNullOrEmpty(notice) ? string.Empty : Environment.NewLine + notice);
 
         UpdateIntermediateSelectionStatus();
     }

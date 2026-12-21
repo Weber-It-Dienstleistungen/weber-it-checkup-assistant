@@ -28,26 +28,41 @@ public static class ManualProgramUpdateVerificationService
         if (!visit.BeforeCheckup.TaskList.Tasks.Any(t => t.Id == task.Id && t.TaskCode == TaskCode))
             return Array.Empty<AvailableProgramUpdate>();
 
+        var latest = visit.ProgramUpdateIntermediateScans
+            .OrderByDescending(scan => scan.RecordedAt).FirstOrDefault();
+        if (latest is not null)
+        {
+            if (latest.CustomerCheckupVisitId != visit.Id || !latest.IsReliable
+                || latest.ScanInformation.AnalysisDate < info.AnalysisDate)
+                return Array.Empty<AvailableProgramUpdate>();
+            info = latest.ScanInformation;
+        }
+
         return info.AvailableUpdates.Where(update => update is not null
                 && !string.IsNullOrWhiteSpace(update.PackageId)
-                && !string.IsNullOrWhiteSpace(update.Source)
-                && !string.IsNullOrWhiteSpace(update.InstalledVersion)
-                && !string.IsNullOrWhiteSpace(update.AvailableVersion)
-                && !Same(update.InstalledVersion, update.AvailableVersion))
+                && !string.IsNullOrWhiteSpace(update.Source))
             .GroupBy(update => (update.PackageId.Trim().ToUpperInvariant(),
                 update.Source.Trim().ToUpperInvariant()))
             .Where(group => group.Count() == 1)
             .Select(group => group.Single())
-            .Where(update => !task.ActionResults.Any(action =>
-                action.ActionCode == ActionCode
-                && action.Status == CheckupTaskActionStatus.Successful
-                && action.ManualProgramUpdateVerification is { } proof
-                && proof.VisitId == visit.Id && Same(proof.PackageId, update.PackageId)
-                && Same(proof.Source, update.Source)
-                && Same(proof.PreviousVersion, update.InstalledVersion)
-                && Same(proof.TargetVersion, update.AvailableVersion)))
+            .Where(update => !string.IsNullOrWhiteSpace(update.InstalledVersion)
+                && ProgramVersionComparison.IsVersion(update.AvailableVersion)
+                && !ProgramVersionComparison.MeetsTarget(update.InstalledVersion, update.AvailableVersion)
+                && !FindProofs(task, update, visit.Id).Any(action =>
+                    ProgramVersionComparison.MeetsTarget(
+                        action.ManualProgramUpdateVerification!.ObservedVersion, update.AvailableVersion)))
             .ToList();
     }
+
+    internal static IEnumerable<CheckupTaskActionResult> FindProofs(CheckupTask task,
+        AvailableProgramUpdate update, Guid? visitId = null) =>
+        task.ActionResults.Where(action => task.TaskCode == TaskCode
+            && action.ActionCode == ActionCode && action.Status == CheckupTaskActionStatus.Successful
+            && action.FinishedAt.HasValue && action.ManualProgramUpdateVerification is { } proof
+            && proof.VisitId != Guid.Empty && (!visitId.HasValue || proof.VisitId == visitId)
+            && Same(proof.PackageId, update.PackageId) && Same(proof.Source, update.Source)
+            && !string.IsNullOrWhiteSpace(proof.Evidence)
+            && ProgramVersionComparison.MeetsTarget(proof.ObservedVersion, proof.TargetVersion));
 
     public static CheckupTaskActionResult CreateResult(CheckupSession session,
         CustomerCheckupVisit visit, AvailableProgramUpdate update,
@@ -60,12 +75,12 @@ public static class ManualProgramUpdateVerificationService
             && Same(candidate.InstalledVersion, update.InstalledVersion)
             && Same(candidate.AvailableVersion, update.AvailableVersion)).Take(2).ToList();
 
-        if (matches.Count != 1 || !Same(observedVersion, matches[0].AvailableVersion)
+        if (matches.Count != 1 || !ProgramVersionComparison.MeetsTarget(observedVersion, matches[0].AvailableVersion)
             || string.IsNullOrWhiteSpace(evidence) || evidence.Trim().Length > 1000
             || visit.BeforeCheckup.ScanDate is not DateTime entrance
             || observedAt <= new DateTimeOffset(entrance))
             throw new InvalidOperationException(
-                "Die manuelle Bestätigung benötigt eine eindeutige Paketidentität, die exakte Zielversion und eine nachvollziehbare Prüfquelle im laufenden Checkup.");
+                "Die manuelle Bestätigung benötigt eine eindeutige Paketidentität, die Zielversion oder eine nachweislich neuere Version und eine nachvollziehbare Prüfquelle im laufenden Checkup.");
 
         var package = matches[0];
         var proof = new ManualProgramUpdateVerification
