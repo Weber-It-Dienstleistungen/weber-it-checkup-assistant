@@ -44,6 +44,7 @@ public partial class App : Application
 
     public App()
     {
+        Infrastructure.WindowLayout.Register();
         _host =
             Host.CreateDefaultBuilder()
                 .ConfigureServices(

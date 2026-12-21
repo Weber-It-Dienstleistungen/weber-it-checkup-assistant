@@ -401,7 +401,7 @@
                     <TextBlock
                         FontSize="11"
                         Foreground="{StaticResource TextMutedBrush}"
-                        Text="v1.0.0" />
+                        x:Name="VersionLabel" />
 
                 </StackPanel>
 

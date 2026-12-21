@@ -9,6 +9,8 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
 
+        var version = typeof(MainWindow).Assembly.GetName().Version;
+        VersionLabel.Text = version is null ? "Version unbekannt" : $"v{version.ToString(3)}";
         DataContext = viewModel;
     }
 }

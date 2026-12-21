@@ -9,6 +9,8 @@ using System.Windows.Input;
 using System.Windows.Media;
 using WeberIT.Checkup.App.Models;
 
+using WeberIT.Checkup.App.Services.Reports;
+
 namespace WeberIT.Checkup.App.Views.Dialogs;
 
 public partial class CustomerCheckupCompletionDialog :
@@ -522,12 +524,12 @@ public partial class CustomerCheckupCompletionDialog :
                             area.Title,
 
                         BeforeFindingText =
-                            BuildFindingCountText(
-                                area.BeforeActionableFindingCount),
+                            CustomerCheckupReportWording.PackageCount(area.BeforePackageCount)
+                            ?? BuildFindingCountText(area.BeforeActionableFindingCount),
 
                         AfterFindingText =
-                            BuildFindingCountText(
-                                area.AfterActionableFindingCount),
+                            CustomerCheckupReportWording.PackageCount(area.AfterPackageCount)
+                            ?? BuildFindingCountText(area.AfterActionableFindingCount),
 
                         EvaluationText =
                             BuildAreaEvaluationText(
@@ -537,8 +539,7 @@ public partial class CustomerCheckupCompletionDialog :
                             area.Status,
 
                         StatusText =
-                            GetAreaStatusText(
-                                area.Status)
+                            CustomerCheckupReportWording.TechnicalStatus(area)
                     })
             .OrderBy(
                 item =>
@@ -972,37 +973,6 @@ public partial class CustomerCheckupCompletionDialog :
         };
     }
 
-    private static string GetAreaStatusText(
-        CustomerCheckupAreaComparisonStatus status)
-    {
-        return status switch
-        {
-            CustomerCheckupAreaComparisonStatus.UnchangedHealthy =>
-                "Technisch unverändert in Ordnung",
-
-            CustomerCheckupAreaComparisonStatus.Improved =>
-                "Technischer Befund behoben",
-
-            CustomerCheckupAreaComparisonStatus
-                .ImprovedButStillNeedsAttention =>
-                    "Technisch verbessert, Restbefund vorhanden",
-
-            CustomerCheckupAreaComparisonStatus
-                .UnchangedNeedsAttention =>
-                    "Technischer Befund weiterhin vorhanden",
-
-            CustomerCheckupAreaComparisonStatus.Worsened =>
-                "Technischer Zustand verschlechtert",
-
-            CustomerCheckupAreaComparisonStatus
-                .NewlyNeedsAttention =>
-                    "Neuer technischer Befund",
-
-            _ =>
-                "Technisch nicht direkt vergleichbar"
-        };
-    }
-
     private static string GetFindingStatusText(
         CustomerCheckupFindingComparisonStatus status)
     {
@@ -1058,6 +1028,7 @@ public partial class CustomerCheckupCompletionDialog :
         {
             CustomerCheckupAreaComparisonStatus.Worsened =>
                 0,
+            CustomerCheckupAreaComparisonStatus.MixedChanges => 2,
 
             CustomerCheckupAreaComparisonStatus
                 .NewlyNeedsAttention =>

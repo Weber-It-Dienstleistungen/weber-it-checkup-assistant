@@ -7,7 +7,7 @@
         MinWidth="680"
         MinHeight="680"
         WindowStartupLocation="CenterOwner"
-        ResizeMode="NoResize"
+        ResizeMode="CanResize"
         ShowInTaskbar="False"
         Background="{StaticResource BackgroundBrush}">
 

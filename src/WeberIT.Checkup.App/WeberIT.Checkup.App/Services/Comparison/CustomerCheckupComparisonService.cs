@@ -816,8 +816,13 @@ public sealed class CustomerCheckupComparisonService :
                     afterEvaluation.IsEvaluable,
                     findings);
 
+            var packages = area.Code == "program-updates"
+                && ProgramUpdateIntermediateScan.IsReliableAnalysis(beforeCheckup.ProgramUpdateInformation)
+                && ProgramUpdateIntermediateScan.IsReliableAnalysis(afterCheckup.ProgramUpdateInformation);
             result.Add(new CustomerCheckupAreaComparison
             {
+                BeforePackageCount = packages ? beforeCheckup.ProgramUpdateInformation.AvailableUpdateCount : null,
+                AfterPackageCount = packages ? afterCheckup.ProgramUpdateInformation.AvailableUpdateCount : null,
                 AreaCode = area.Code,
                 Title = area.Title,
                 WasBeforeEvaluable = beforeEvaluation.IsEvaluable,

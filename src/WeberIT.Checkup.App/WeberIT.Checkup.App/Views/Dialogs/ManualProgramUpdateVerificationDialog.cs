@@ -7,7 +7,7 @@ namespace WeberIT.Checkup.App.Views.Dialogs;
 
 public sealed class ManualProgramUpdateVerificationDialog : Window
 {
-    private readonly ComboBox _packages = new();
+    private readonly ListBox _packages = new() { MinHeight = 62, MaxHeight = 150 };
     private readonly TextBox _version = new();
     private readonly TextBox _evidence = new();
     private readonly TextBlock _error = new();
@@ -19,7 +19,7 @@ public sealed class ManualProgramUpdateVerificationDialog : Window
     public ManualProgramUpdateVerificationDialog(IReadOnlyList<AvailableProgramUpdate> candidates)
     {
         Title = "Manuell installierte Programmversion bestätigen";
-        Width = 680; Height = 490; MinWidth = 540; MinHeight = 430;
+        Width = 720; Height = 610; MinWidth = 540; MinHeight = 430;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         ShowInTaskbar = false;
         SetResourceReference(BackgroundProperty, "SurfaceSecondaryBrush");
@@ -30,10 +30,14 @@ public sealed class ManualProgramUpdateVerificationDialog : Window
             Text = "Bestätigen Sie nur die tatsächlich installierte Version (z. B. im Info-Dialog des Programms). Eine manuelle Bestätigung ersetzt keine zuverlässige WinGet-Abschlussprüfung.",
             TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 16)
         });
+        ScrollViewer.SetHorizontalScrollBarVisibility(_packages, ScrollBarVisibility.Disabled);
+        _packages.SetResourceReference(BackgroundProperty, "BackgroundBrush");
+        _packages.SetResourceReference(ForegroundProperty, "TextPrimaryBrush");
         foreach (var item in candidates)
-            _packages.Items.Add(new ComboBoxItem
+            _packages.Items.Add(new ListBoxItem
             {
-                Content = $"{item.Name} ({item.PackageId}) · {item.InstalledVersion} → {item.AvailableVersion}",
+                Content = new TextBlock { Text = $"{item.Name} ({item.PackageId}) · {item.InstalledVersion} → {item.AvailableVersion}",
+                    Margin = new Thickness(10, 7, 10, 7), TextWrapping = TextWrapping.Wrap },
                 Tag = item
             });
         _packages.SelectedIndex = candidates.Count == 1 ? 0 : -1;
@@ -56,7 +60,7 @@ public sealed class ManualProgramUpdateVerificationDialog : Window
         save.SetResourceReference(FrameworkElement.StyleProperty, "AccentButtonStyle");
         save.Click += (_, _) =>
         {
-            if (_packages.SelectedItem is not ComboBoxItem { Tag: AvailableProgramUpdate update }
+            if (_packages.SelectedItem is not ListBoxItem { Tag: AvailableProgramUpdate update }
                 || !ProgramVersionComparison.MeetsTarget(_version.Text, update.AvailableVersion)
                 || string.IsNullOrWhiteSpace(_evidence.Text))
             {
@@ -68,8 +72,14 @@ public sealed class ManualProgramUpdateVerificationDialog : Window
             Evidence = _evidence.Text.Trim();
             DialogResult = true;
         };
-        buttons.Children.Add(cancel); buttons.Children.Add(save); panel.Children.Add(buttons);
-        Content = new ScrollViewer { Content = panel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        buttons.Children.Add(cancel);
+        buttons.Children.Add(save);
+        buttons.Margin = new Thickness(16);
+        var root = new DockPanel();
+        DockPanel.SetDock(buttons, Dock.Bottom);
+        root.Children.Add(buttons);
+        root.Children.Add(new ScrollViewer { Content = panel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
+        Content = root;
     }
 
     private static void AddField(StackPanel panel, string label, Control field)

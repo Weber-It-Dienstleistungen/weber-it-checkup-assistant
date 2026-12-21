@@ -268,6 +268,10 @@ public sealed class CustomerCheckupAreaComparison
 
     public string Title { get; set; } = string.Empty;
 
+    // Nur bei zwei vollständigen Programmanalysen. Alte Vergleiche behalten die Befundzähler.
+    public int? BeforePackageCount { get; set; }
+    public int? AfterPackageCount { get; set; }
+
     public bool WasBeforeEvaluable { get; set; }
 
     public bool IsAfterEvaluable { get; set; }

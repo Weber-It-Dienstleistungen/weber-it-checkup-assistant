@@ -64,5 +64,4 @@ nur KB5143899 ohne ausgewiesene Ersetzungen. Der historische Fehler bleibt
 mangels Nachweis ungeklärt. Der positive Ersatzfall wurde nur automatisiert
 geprüft.
 
-Offen ist die Sichtprüfung, ob der Abschlussentwurf nach dem Neustart
-weiterhin bearbeitet werden kann. Der Checkup bleibt bis dahin offen.
+Der Abschlussentwurf war nach dem Neustart weiterhin vorhanden und bearbeitbar. Arbeitspaket 2 ist mit den genannten Testgrenzen abgenommen.

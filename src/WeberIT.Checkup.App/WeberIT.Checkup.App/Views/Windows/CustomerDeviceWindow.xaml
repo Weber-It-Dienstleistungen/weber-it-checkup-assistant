@@ -302,7 +302,7 @@
                     </Button>
 
                     <Button
-                        Width="120"
+                        MinWidth="140"
                         Height="40"
                         Command="{Binding DeleteDeviceCommand}"
                         Content="Gerät löschen"

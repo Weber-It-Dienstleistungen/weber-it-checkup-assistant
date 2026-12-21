@@ -682,6 +682,7 @@ public sealed class CustomerCheckupPdfReportService :
         };
 
         var paragraph = section.AddParagraph(note);
+        paragraph.Format.KeepWithNext = true;
 
         paragraph.Format.Font.Size =
             Unit.FromPoint(8.5);
@@ -1072,11 +1073,11 @@ public sealed class CustomerCheckupPdfReportService :
             var row = AddDataRow(
                 table,
                 SafeText(area.Title),
-                FormatFindingCount(
-                    area.BeforeActionableFindingCount),
-                FormatFindingCount(
-                    area.AfterActionableFindingCount),
-                GetAreaStatusText(area.Status),
+                CustomerCheckupReportWording.PackageCount(area.BeforePackageCount)
+                    ?? FormatFindingCount(area.BeforeActionableFindingCount),
+                CustomerCheckupReportWording.PackageCount(area.AfterPackageCount)
+                    ?? FormatFindingCount(area.AfterActionableFindingCount),
+                CustomerCheckupReportWording.TechnicalStatus(area),
                 GetAreaEvaluationText(area));
 
             row.Cells[0].Format.Font.Bold = true;
@@ -2249,9 +2250,13 @@ public sealed class CustomerCheckupPdfReportService :
         Section section,
         double points)
     {
-        section.AddParagraph()
-            .Format.SpaceAfter =
-                Unit.FromPoint(points);
+        // Ein leerer Absatz mit SpaceAfter belegt zusätzlich eine volle Textzeile.
+        var spacer = section.AddParagraph();
+        spacer.Format.SpaceBefore = Unit.Zero;
+        spacer.Format.SpaceAfter = Unit.Zero;
+        spacer.Format.LineSpacingRule = LineSpacingRule.Exactly;
+        spacer.Format.LineSpacing = Unit.FromPoint(points);
+        spacer.Format.KeepWithNext = true;
     }
 
     // ===========================================
@@ -2392,40 +2397,8 @@ public sealed class CustomerCheckupPdfReportService :
         };
     }
 
-    private static string GetAreaStatusText(
-        CustomerCheckupAreaComparisonStatus status)
-    {
-        return status switch
-        {
-            CustomerCheckupAreaComparisonStatus.UnchangedHealthy =>
-                "Technisch unverändert in Ordnung",
-
-            CustomerCheckupAreaComparisonStatus.Improved =>
-                "Technischer Befund behoben",
-
-            CustomerCheckupAreaComparisonStatus
-                .ImprovedButStillNeedsAttention =>
-                    "Technisch verbessert, Restbefund vorhanden",
-
-            CustomerCheckupAreaComparisonStatus
-                .UnchangedNeedsAttention =>
-                    "Technischer Befund weiterhin vorhanden",
-
-            CustomerCheckupAreaComparisonStatus.Worsened =>
-                "Technischer Zustand verschlechtert",
-
-            CustomerCheckupAreaComparisonStatus
-                .NewlyNeedsAttention =>
-                    "Neuer technischer Befund",
-
-            CustomerCheckupAreaComparisonStatus.MixedChanges =>
-                CustomerCheckupReportWording
-                    .GetAreaStatusText(status),
-
-            _ =>
-                "Technisch nicht direkt vergleichbar"
-        };
-    }
+    private static string GetAreaStatusText(CustomerCheckupAreaComparisonStatus status) =>
+        CustomerCheckupReportWording.TechnicalStatus(status);
 
     private static Color GetAreaStatusColor(
         CustomerCheckupAreaComparisonStatus status)

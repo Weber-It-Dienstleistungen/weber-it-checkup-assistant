@@ -63,6 +63,59 @@ public static class CustomerCheckupReportWording
         };
     }
 
+    public static string TechnicalStatus(CustomerCheckupAreaComparison area)
+    {
+        if (area.Status == CustomerCheckupAreaComparisonStatus.UnchangedNeedsAttention
+            && area.BeforePackageCount is int before && area.AfterPackageCount is int after && after > 0)
+        {
+            if (after < before) return "Teilweise verbessert – weniger Updates offen";
+            if (after > before) return "Mehr Updates offen";
+        }
+        return TechnicalStatus(area.Status);
+    }
+
+    public static string? PackageCount(int? count) => count switch
+    {
+        null => null,
+        1 => "1 Update",
+        _ => $"{count} Updates"
+    };
+
+    public static string TechnicalStatus(
+        CustomerCheckupAreaComparisonStatus status)
+    {
+        return status switch
+        {
+            CustomerCheckupAreaComparisonStatus.UnchangedHealthy =>
+                "Technisch unverändert in Ordnung",
+
+            CustomerCheckupAreaComparisonStatus.Improved =>
+                "Technischer Befund behoben",
+
+            CustomerCheckupAreaComparisonStatus
+                .ImprovedButStillNeedsAttention =>
+                    "Technisch verbessert, Restbefund vorhanden",
+
+            CustomerCheckupAreaComparisonStatus
+                .UnchangedNeedsAttention =>
+                    "Technischer Befund weiterhin vorhanden",
+
+            CustomerCheckupAreaComparisonStatus.Worsened =>
+                "Technischer Zustand verschlechtert",
+
+            CustomerCheckupAreaComparisonStatus
+                .NewlyNeedsAttention =>
+                    "Neuer technischer Befund",
+
+            CustomerCheckupAreaComparisonStatus.MixedChanges =>
+                CustomerCheckupReportWording
+                    .GetAreaStatusText(status),
+
+            _ =>
+                "Technisch nicht direkt vergleichbar"
+        };
+    }
+
     public static string GetAreaStatusText(
         CustomerCheckupAreaComparisonStatus status)
     {

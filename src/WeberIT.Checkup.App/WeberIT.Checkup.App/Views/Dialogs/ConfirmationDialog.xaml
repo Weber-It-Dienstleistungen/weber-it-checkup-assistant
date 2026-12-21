@@ -7,7 +7,7 @@
         MinWidth="500"
         MinHeight="310"
         WindowStartupLocation="CenterOwner"
-        ResizeMode="NoResize"
+        ResizeMode="CanResize"
         ShowInTaskbar="False"
         Background="{StaticResource BackgroundBrush}">
 
@@ -18,9 +18,8 @@
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <Grid
-            Grid.Row="0"
-            Margin="28,28,28,24">
+        <ScrollViewer Grid.Row="0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <Grid Margin="28,28,28,24">
 
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
@@ -92,6 +91,7 @@
             </Border>
 
         </Grid>
+        </ScrollViewer>
 
         <Border
             Grid.Row="1"

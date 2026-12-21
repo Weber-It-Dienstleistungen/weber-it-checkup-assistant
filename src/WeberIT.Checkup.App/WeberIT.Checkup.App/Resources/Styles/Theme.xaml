@@ -104,9 +104,9 @@
 
                         </Trigger>
 
-                        <Trigger Property="IsSelected"
-                                 Value="True">
-
+                        <Trigger Property="IsSelected" Value="True">
+                            <Setter TargetName="ItemBorder" Property="BorderBrush" Value="{StaticResource AccentBrush}" />
+                            <Setter TargetName="ItemBorder" Property="BorderThickness" Value="2" />
                             <Setter
                                 TargetName="ItemBorder"
                                 Property="Background"
