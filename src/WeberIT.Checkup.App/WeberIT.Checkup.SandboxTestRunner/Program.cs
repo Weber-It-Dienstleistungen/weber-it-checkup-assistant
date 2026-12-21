@@ -1,4 +1,6 @@
 
+using WeberIT.Checkup.App.Services.Assessment;
+using WeberIT.Checkup.App.Services.Comparison;
 using System;
 using System.Security.Principal;
 using WeberIT.Checkup.App.Services.Cleanup;
@@ -14,19 +16,7 @@ namespace WeberIT.Checkup.SandboxTestRunner;
 ///
 /// Eigenständiger C#-Sandbox-TestRunner.
 ///
-/// 223 aktive Sicherheits- und Regressionstests:
-///
-/// - 56 Windows-Temp-Sicherheitstests.
-/// - 13 Bereinigungs-Zwischenprüfungstests.
-/// - 8 Protokoll-Zuordnungsprüfungen.
-/// - 6 Arbeitslisten-Regressionstests.
-/// - 7 Bereinigungsverlaufsschutztests.
-/// - 5 technische Statusanzeigetests.
-/// - 8 Kategorie-Fortschrittstests.
-/// - 4 Arbeitsabschluss-Regressionstests.
-/// - 7 Bewertungsgrundlagen-Regressionstests.
-/// - 6 Abschlussbewertungs-Regressionstests.
-/// - 14 Kundenzusammenfassungs-Regressionstests.
+/// Die aktiven Prüfungen stehen unten in den nummerierten Testblöcken.
 ///
 /// Die vier veralteten PowerShell-Sandbox-
 /// Testblöcke werden nicht mehr ausgeführt.
@@ -343,6 +333,10 @@ internal static class Program
                 "TESTBLOCK 23 - WINDOWS-UPDATEVERLAUF",
                 WindowsUpdateHistoryRegressionTests.RunAll);
 
+            RunTestBlock("TESTBLOCK 24 - PDF", CustomerCheckupPdfAreaRegressionTests.RunAll);
+            RunTestBlock("TESTBLOCK 25 - HARDWARE", HealthRegressionTests.RunAll);
+            RunTestBlock("TESTBLOCK 26 - VERGLEICH", CustomerCheckupComparisonRegressionTests.RunAll);
+
             // =================================
             // GESAMTERGEBNIS
             // =================================
@@ -351,7 +345,7 @@ internal static class Program
                 "========================================");
 
             Console.WriteLine(
-                " ERGEBNIS: ALLE 223 TESTS BESTANDEN");
+                " ERGEBNIS: ALLE TESTBLÖCKE BESTANDEN");
 
             Console.WriteLine(
                 "========================================");

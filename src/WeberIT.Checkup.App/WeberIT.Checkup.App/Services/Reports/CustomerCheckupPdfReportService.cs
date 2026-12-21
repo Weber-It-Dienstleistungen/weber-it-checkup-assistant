@@ -215,6 +215,20 @@ public sealed class CustomerCheckupPdfReportService :
             customerSection,
             comparison);
 
+        if (comparison.AfterScoringVersion == 5 && visit.AfterCheckup is { } scan)
+        {
+            var optional = scan.Assessment.Findings.Where(f => f.Title.StartsWith("Optional:", StringComparison.Ordinal))
+                .Select(f => f.Title).Distinct().ToList();
+            if (optional.Count > 0)
+                customerSection.AddParagraph(string.Join(" · ", optional) + " (je nach Nutzung, kein Defekt).")
+                    .Format.KeepWithNext = true;
+            if (scan.HardwareInformation.Health is { } health)
+                foreach (var battery in health.Batteries)
+                    if (battery.CapacityPercent is double p)
+                        customerSection.AddParagraph($"Akku: Vollladung entspricht {p:F1} % der Auslegungskapazität.")
+                            .Format.KeepWithNext = true;
+        }
+
         AddPositiveFindings(
             customerSection,
             comparison);
@@ -261,6 +275,20 @@ public sealed class CustomerCheckupPdfReportService :
             appendixSection,
             programUpdateReport);
 
+        if (!string.IsNullOrWhiteSpace(comparison.HealthDetails))
+        {
+            foreach (var line in comparison.HealthDetails.ReplaceLineEndings("\n").Split('\n'))
+            {
+                if (line.StartsWith("Hardwaremesswerte ", StringComparison.Ordinal))
+                    AddSectionHeading(appendixSection, line);
+                else
+                {
+                    var paragraph = appendixSection.AddParagraph(line);
+                    paragraph.Format.Font.Size = Unit.FromPoint(9);
+                    paragraph.Format.SpaceAfter = Unit.FromPoint(2);
+                }
+            }
+        }
         AddComparisonNotes(appendixSection, comparison);
         AddReportNotice(appendixSection);
 

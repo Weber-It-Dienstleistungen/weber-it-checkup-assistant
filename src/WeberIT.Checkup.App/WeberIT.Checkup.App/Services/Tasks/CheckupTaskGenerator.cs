@@ -130,9 +130,15 @@ public static class CheckupTaskGenerator
         ArgumentNullException.ThrowIfNull(
             finding);
 
-        var template =
-            GetTaskTemplate(
-                finding.Code);
+        if (finding.Severity == FindingSeverity.Information && finding.Code is
+            "hardware.memory.very-low" or "hardware.memory.upgrade-recommended" or "hardware.storage.relevant-hdd")
+            return null;
+
+        var template = finding.Code.StartsWith("hardware.storage.sensor-", StringComparison.Ordinal)
+            ? new TaskTemplate("task.storage.physical-health", "Laufwerksgesundheit prüfen",
+                finding.Severity == FindingSeverity.Critical ? CheckupTaskPriority.Required
+                    : CheckupTaskPriority.Recommended, CheckupTaskCategory.Storage)
+            : GetTaskTemplate(finding.Code);
 
         if (template is null)
         {
@@ -282,6 +288,10 @@ public static class CheckupTaskGenerator
                     "Kontrollierten Neustart durchführen",
                     CheckupTaskPriority.Recommended,
                     CheckupTaskCategory.Restart),
+
+            "hardware.events.review" =>
+                new TaskTemplate("task.hardware.events", "Hardwareereignisse prüfen",
+                    CheckupTaskPriority.Recommended, CheckupTaskCategory.Hardware),
 
             "hardware.storage.health-critical" =>
                 new TaskTemplate(

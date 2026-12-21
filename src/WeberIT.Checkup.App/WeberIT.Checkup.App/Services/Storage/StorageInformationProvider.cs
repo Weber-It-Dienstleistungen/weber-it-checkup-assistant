@@ -18,6 +18,7 @@ public class StorageInformationProvider :
         ApplyWindowsStorageInformation(
             drives);
 
+        DriveHealthReader.Read(drives);
         return drives;
     }
 
@@ -153,7 +154,7 @@ public class StorageInformationProvider :
             using var searcher =
                 new ManagementObjectSearcher(
                     "SELECT DeviceID, Index, Model, "
-                    + "Manufacturer, SerialNumber, Size, "
+                    + "Manufacturer, SerialNumber, FirmwareRevision, Size, "
                     + "MediaType, InterfaceType, PNPDeviceID "
                     + "FROM Win32_DiskDrive");
 
@@ -208,6 +209,8 @@ public class StorageInformationProvider :
                 drives.Add(
                     new PhysicalDriveInformation
                     {
+                        PnpId = pnpDeviceId,
+                        Health = new DriveHealth { Firmware = GetStringValue(result, "FirmwareRevision", "k. A.") },
                         DeviceId =
                             deviceId,
 
@@ -413,12 +416,10 @@ public class StorageInformationProvider :
             return null;
         }
 
-        return drives.FirstOrDefault(
-            drive =>
-                string.Equals(
-                    drive.Model,
-                    friendlyName,
-                    StringComparison.OrdinalIgnoreCase));
+        var matches = drives.Where(d => string.Equals(d.Model, friendlyName,
+            StringComparison.OrdinalIgnoreCase)).Take(2).ToList();
+        return matches.Count == 1 && (!diskNumber.HasValue || !matches[0].DiskNumber.HasValue)
+            ? matches[0] : null;
     }
 
     private static StorageMediaType MapMediaType(

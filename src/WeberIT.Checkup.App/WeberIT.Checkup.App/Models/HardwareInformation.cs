@@ -2,6 +2,8 @@
 
 public class HardwareInformation
 {
+    public HardwareHealth? Health { get; set; }
+
     public string ProcessorName { get; set; } = string.Empty;
 
     public string InstalledMemory { get; set; } = string.Empty;

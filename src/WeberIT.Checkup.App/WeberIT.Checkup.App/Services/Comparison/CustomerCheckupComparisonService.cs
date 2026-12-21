@@ -10,11 +10,11 @@ public sealed class CustomerCheckupComparisonService :
     private const double MaximumCoverageDifference = 0.15d;
 
     /*
-     * Vergleichsmodell V3:
+     * Vergleichsmodell V4 mit Paketanzahl und Messwertabdeckung:
      * Fachliche Bewertung einzelner Bereichsveränderungen
      * und abgesicherte Zuordnung technischer Befunde.
      */
-    private const int CurrentComparisonModelVersion = 3;
+    private const int CurrentComparisonModelVersion = 4;
 
     private readonly IDeviceIdentityService _deviceIdentityService;
 
@@ -93,6 +93,15 @@ public sealed class CustomerCheckupComparisonService :
             Actions = BuildActionSummaries(workingCheckup.TaskList)
         };
 
+        comparison.HealthDetails = HealthComparison.Describe(beforeCheckup, afterSnapshot);
+        if (comparison.BeforeScoringVersion == 5 && comparison.HardwareScore.IsComparable
+            && !HealthComparison.SameCoverage(beforeCheckup, afterSnapshot))
+        {
+            comparison.HardwareScore.IsComparable = false;
+            comparison.HardwareScore.Change = CustomerCheckupScoreChange.NotComparable;
+            comparison.HardwareScore.Difference = null;
+            comparison.HardwareScore.ComparisonReason = "Laufwerke oder verfügbare Messwerte haben sich geändert.";
+        }
         comparison.ComparisonNotes = BuildComparisonNotes(comparison);
         return comparison;
     }
@@ -489,6 +498,12 @@ public sealed class CustomerCheckupComparisonService :
             representative,
             area);
 
+        if (beforeCheckup.Assessment.ScoringVersion == 5 && beforeFindings.Count > 0
+            && beforeFindings.Any(f => f.Code.StartsWith("hardware.storage.sensor-", StringComparison.Ordinal)
+                || f.Code is "hardware.storage.health-critical" or "hardware.storage.health-warning")
+            && !HealthComparison.SameCoverage(beforeCheckup, afterCheckup))
+            afterEvaluation = AreaEvaluation.Unavailable("Laufwerk oder Messwerte nicht mehr eindeutig vergleichbar");
+
         var status = CustomerCheckupFindingStatusPolicy.Determine(
             beforeFindings,
             afterFindings,
@@ -636,7 +651,9 @@ public sealed class CustomerCheckupComparisonService :
                         action.CleanupExecutionResult?.IsWorkCompleted == true
                         && action.Status == CheckupTaskActionStatus.Successful)));
 
-        var isAfterEvaluable = area.Evaluate(afterCheckup).IsEvaluable;
+        var isAfterEvaluable = area.Evaluate(afterCheckup).IsEvaluable
+            && !(afterCheckup.Assessment.ScoringVersion == 5 && findings.Any(f =>
+                sourceFindingCodes.Contains(f.Code) && !f.IsAfterAreaEvaluable));
         var status = DetermineTaskStatus(
             sourceTask,
             afterTasks.Count > 0,
@@ -1380,6 +1397,10 @@ public sealed class CustomerCheckupComparisonService :
     {
         var code = finding.Code;
         var security = snapshot.SecurityInformation;
+        if (code == "hardware.events.review")
+            return snapshot.HardwareInformation.Health is { LogAvailable: true, LogTruncated: false }
+                ? AreaEvaluation.Available("Systemprotokoll ausgewertet")
+                : AreaEvaluation.Unavailable("Systemprotokoll unvollständig");
 
         if (StartsWithCode(code, "system.security.antivirus-"))
         {

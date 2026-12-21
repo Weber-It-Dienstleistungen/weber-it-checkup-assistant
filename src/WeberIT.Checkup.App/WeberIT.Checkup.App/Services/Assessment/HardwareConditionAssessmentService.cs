@@ -48,9 +48,8 @@ public class HardwareConditionAssessmentService :
                 35,
                 IsPhysicalStorageHealthAvailable,
                 finding =>
-                    finding.Code.StartsWith(
-                        "hardware.storage.health-",
-                        StringComparison.OrdinalIgnoreCase)),
+                    finding.Code.StartsWith("hardware.storage.health-", StringComparison.OrdinalIgnoreCase)
+                    || finding.Code.StartsWith("hardware.storage.sensor-", StringComparison.OrdinalIgnoreCase)),
 
             new(
                 "hardware.storage.technology",
@@ -90,7 +89,7 @@ public class HardwareConditionAssessmentService :
         string PlanningSummary
     ) Assess(
         CheckupSession checkupSession,
-        IReadOnlyCollection<CheckupFinding> findings)
+        IReadOnlyCollection<CheckupFinding> findings, bool includeSensors = false)
     {
         ArgumentNullException.ThrowIfNull(
             checkupSession);
@@ -102,7 +101,9 @@ public class HardwareConditionAssessmentService :
             AssessmentAreas
                 .Where(
                     area =>
-                        area.IsAvailable(checkupSession))
+                        includeSensors && area.Code == "hardware.storage.health"
+                            ? GetAssessedPhysicalDrives(checkupSession).Any(HealthAssessment.HasCondition)
+                            : area.IsAvailable(checkupSession))
                 .ToList();
 
         /*
@@ -214,9 +215,8 @@ public class HardwareConditionAssessmentService :
                 finding =>
                     finding.AssessmentTarget
                         == FindingAssessmentTarget.HardwareCondition
-                    && finding.Code.Equals(
-                        "hardware.storage.health-critical",
-                        StringComparison.OrdinalIgnoreCase));
+                    && finding.Severity == FindingSeverity.Critical
+                    && finding.Code.StartsWith("hardware.storage.", StringComparison.OrdinalIgnoreCase));
 
         if (hasCriticalPhysicalStorageFinding)
         {

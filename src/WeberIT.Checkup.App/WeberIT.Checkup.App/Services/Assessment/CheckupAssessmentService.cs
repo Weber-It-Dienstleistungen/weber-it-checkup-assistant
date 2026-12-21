@@ -44,7 +44,7 @@ public class CheckupAssessmentService :
      */
     // Version 3 beruecksichtigt nachgewiesenen Cleanup-Arbeitsabschluss.
     // Laufende V2-Vorgaenge behalten die unveraenderte V2-Bewertung.
-    private const int CurrentScoringVersion = 4;
+    private const int CurrentScoringVersion = 5;
 
     private readonly IEnumerable<ICheckupAssessmentRule>
         _assessmentRules;
@@ -107,7 +107,7 @@ public class CheckupAssessmentService :
         if (beforeVersion == 2)
             return AssessCore(afterCheckup, 2, null);
 
-        ulong? relevantBytes = beforeVersion is 3 or 4
+        ulong? relevantBytes = beforeVersion is 3 or 4 or 5
             ? CleanupScorePotentialService.GetScoreRelevantSafePotentialBytes(
                 afterCheckup.CleanupPotentialInformation,
                 workingCheckup.TaskList,
@@ -116,14 +116,14 @@ public class CheckupAssessmentService :
                 scanStartedAt)
             : null;
 
-        var version = beforeVersion == 3 ? 3 : CurrentScoringVersion;
+        var version = beforeVersion is 3 or 4 ? beforeVersion : CurrentScoringVersion;
         return AssessCore(afterCheckup, version, relevantBytes,
-            acceptRisk: beforeVersion == 4
+            acceptRisk: beforeVersion is 4 or 5
                 ? finding => CheckupRiskAcceptancePolicy.IsAcceptedForFinding(
                     finding, workingCheckup.TaskList, visit.BeforeCheckup.TaskList,
                     ToOffset(entranceDate), scanStartedAt)
                 : null,
-            confirmOptimization: beforeVersion == 4
+            confirmOptimization: beforeVersion is 4 or 5
                 ? finding => CheckupRiskAcceptancePolicy.IsStartupReviewConfirmed(
                     finding, workingCheckup.TaskList, visit.BeforeCheckup.TaskList,
                     visit.BeforeCheckup.StartupInformation, afterCheckup.StartupInformation,
@@ -163,11 +163,13 @@ public class CheckupAssessmentService :
                     : assessmentRule.Evaluate(checkupSession));
         }
 
+        if (scoringVersion == 5) HealthAssessment.Apply(checkupSession, assessment);
+
         foreach (var finding in assessment.Findings)
         {
-            finding.IsCustomerRiskAccepted = scoringVersion == 4
+            finding.IsCustomerRiskAccepted = scoringVersion is 4 or 5
                 && acceptRisk is not null && acceptRisk(finding);
-            finding.IsOptimizationReviewConfirmed = scoringVersion == 4
+            finding.IsOptimizationReviewConfirmed = scoringVersion is 4 or 5
                 && confirmOptimization is not null && confirmOptimization(finding);
         }
 
@@ -182,13 +184,12 @@ public class CheckupAssessmentService :
 
         var hardwareAssessment =
             _hardwareConditionAssessmentService.Assess(
-                checkupSession,
-                scoreFindings);
+                checkupSession, scoreFindings, scoringVersion == 5);
 
         // Hardwareplanung beschreibt weiterhin den technischen Istzustand.
         var hardwarePlanning = scoreFindings.Count == assessment.Findings.Count
             ? hardwareAssessment
-            : _hardwareConditionAssessmentService.Assess(checkupSession, assessment.Findings);
+            : _hardwareConditionAssessmentService.Assess(checkupSession, assessment.Findings, scoringVersion == 5);
 
         assessment.HardwareCondition =
             hardwareAssessment.Condition;
@@ -202,12 +203,13 @@ public class CheckupAssessmentService :
         checkupSession.TaskList =
             CheckupTaskGenerator.Generate(
                 assessment.Findings,
-                includeRoutineCleanup && scoringVersion == 4
+                includeRoutineCleanup && scoringVersion is 4 or 5
                     && checkupSession.CleanupPotentialInformation.AnalysisDate.HasValue
                     && checkupSession.CleanupPotentialInformation.AnalysisStatus
                         != CleanupMeasurementStatus.NotAnalyzed
                     && !string.IsNullOrWhiteSpace(checkupSession.CleanupPotentialInformation.TargetVolume));
 
+        if (scoringVersion == 5) HealthAssessment.DescribeCoverage(checkupSession, assessment);
         return assessment;
     }
 }

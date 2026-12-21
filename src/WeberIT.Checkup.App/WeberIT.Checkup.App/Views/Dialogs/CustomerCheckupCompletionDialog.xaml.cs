@@ -120,6 +120,8 @@ public partial class CustomerCheckupCompletionDialog :
         ImportantFindingItems
     { get; }
 
+    public string HealthDetails => _comparison.HealthDetails;
+
     public IReadOnlyList<string> ComparisonNotes { get; }
 
     public bool HasImportantFindings =>

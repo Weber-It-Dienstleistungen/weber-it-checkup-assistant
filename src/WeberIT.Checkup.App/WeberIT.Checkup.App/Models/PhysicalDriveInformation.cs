@@ -5,6 +5,8 @@ namespace WeberIT.Checkup.App.Models;
 public class PhysicalDriveInformation :
     DriveInformation
 {
+    public DriveHealth? Health { get; set; }
+    [JsonIgnore] internal string? PnpId { get; set; }
     public string DeviceId { get; set; } =
         string.Empty;
 

@@ -834,6 +834,10 @@
 
                 </Border>
 
+                <TextBlock Text="{Binding HealthDetails, Mode=OneWay}"
+                           TextWrapping="Wrap" Margin="20,12,20,0"
+                           Foreground="{StaticResource TextPrimaryBrush}" />
+
                 <Border
                     Margin="0,18,0,0"
                     Padding="20"

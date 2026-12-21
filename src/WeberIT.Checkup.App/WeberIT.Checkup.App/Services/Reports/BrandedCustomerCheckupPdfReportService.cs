@@ -264,6 +264,7 @@ public sealed class BrandedCustomerCheckupPdfReportService :
                 Actions =
                     originalComparison.Actions,
 
+                HealthDetails = originalComparison.HealthDetails,
                 ComparisonNotes =
                     originalComparison.ComparisonNotes
             };

@@ -201,6 +201,11 @@
                                 </ItemsControl.ItemTemplate>
 
                             </ItemsControl>
+                            <TextBlock Margin="0,16,0,6" FontWeight="SemiBold" Text="Akku und Hardwareereignisse" />
+                            <TextBlock TextWrapping="Wrap" Foreground="{StaticResource TextSecondaryBrush}"
+                                Text="{Binding HardwareInformation.Health.Summary, FallbackValue='Keine Messdaten gespeichert.'}" />
+                            <TextBlock TextWrapping="Wrap" Margin="0,6,0,0" Foreground="{StaticResource TextSecondaryBrush}"
+                                Text="k. A. = nicht auswertbar. Protokollierte Ereignisse allein belegen keinen aktuellen Defekt." />
 
                         </StackPanel>
 

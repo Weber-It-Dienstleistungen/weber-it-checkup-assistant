@@ -20,6 +20,8 @@ public class HardwareInformationScanner : IHardwareInformationScanner
         var hardwareInformation =
             new HardwareInformation
             {
+                Health = _hardwareInformationProvider is Hardware.HardwareInformationProvider
+                    ? Hardware.HardwareHealthReader.Read() : null,
                 ProcessorName =
                     _hardwareInformationProvider
                         .GetProcessorName(),

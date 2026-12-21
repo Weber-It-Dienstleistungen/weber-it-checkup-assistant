@@ -212,8 +212,8 @@ public static class CustomerCheckupComparisonRegressionTests
         var comparison = CreateComparison();
 
         Require(
-            comparison.ComparisonModelVersion == 3,
-            "Die Vergleichsmodell-Version muss 3 sein.");
+            comparison.ComparisonModelVersion == 4,
+            "Die Vergleichsmodell-Version muss 4 sein.");
 
         Require(
             comparison.SystemScore.IsComparable,
