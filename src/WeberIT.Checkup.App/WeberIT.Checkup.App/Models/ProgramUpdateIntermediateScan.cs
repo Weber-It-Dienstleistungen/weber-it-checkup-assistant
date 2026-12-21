@@ -53,35 +53,14 @@ public sealed class ProgramUpdateIntermediateScan
     /// als Bestätigung von null Updates gelten.
     /// </summary>
     [JsonIgnore]
-    public bool IsReliable
-    {
-        get
-        {
-            var information =
-                ScanInformation;
+    public bool IsReliable => IsReliableAnalysis(ScanInformation);
 
-            if (information is null)
-            {
-                return false;
-            }
-
-            var updates =
-                information.AvailableUpdates;
-
-            return
-                information.IsWingetAvailable == true
-                && information.IsAnalysisPerformed
-                && information.IsAnalysisSuccessful
-                && !information.IsResultTruncated
-                && information.AnalysisDate.HasValue
-                && information.AvailableUpdateCount >= 0
-                && updates is not null
-                && information.AvailableUpdateCount
-                    == updates.Count
-                && updates.All(
-                    update => update is not null);
-        }
-    }
+    internal static bool IsReliableAnalysis(ProgramUpdateInformation? information) =>
+        information is { IsWingetAvailable: true, IsAnalysisPerformed: true,
+            IsAnalysisSuccessful: true, IsResultTruncated: false, AnalysisDate: not null,
+            AvailableUpdates: { } updates }
+        && information.AvailableUpdateCount == updates.Count
+        && updates.All(update => update is not null);
 
     /// <summary>
     /// Anzahl der zuverlässig erkannten offenen

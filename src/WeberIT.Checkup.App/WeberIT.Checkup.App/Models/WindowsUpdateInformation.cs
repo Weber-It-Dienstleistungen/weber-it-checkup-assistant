@@ -21,6 +21,9 @@ public class WindowsUpdateInformation
 
     public DateTime? LastSuccessfulInstallationDate { get; set; }
 
+    public bool? HistoryReadSuccessfully { get; set; }
+    public List<WindowsUpdateFailure> ResolvedHistoryFailures { get; set; } = new();
+
     public List<WindowsUpdateFailure> RecentFailures { get; set; } =
         new();
 

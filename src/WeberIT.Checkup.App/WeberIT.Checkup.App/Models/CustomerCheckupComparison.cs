@@ -13,6 +13,9 @@ public sealed class CustomerCheckupComparison
 
     public DateTime? BeforeScanDate { get; set; }
 
+    // Ältere Vergleiche enthalten nur den Zeitpunkt des fertigen Scans.
+    public DateTimeOffset? VerificationStartedAt { get; set; }
+
     public DateTime? AfterScanDate { get; set; }
 
     public int BeforeScoringVersion { get; set; }

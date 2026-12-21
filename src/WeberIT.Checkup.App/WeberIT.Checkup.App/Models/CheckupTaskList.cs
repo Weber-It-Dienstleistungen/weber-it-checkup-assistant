@@ -952,11 +952,14 @@ public class CheckupTaskList : INotifyPropertyChanged
          * die bestehende Verifikation vor erneuter
          * Bearbeitung unverändert erforderlich.
          */
-        return !IsTaskAwaitingVerificationCore(task);
+        // Die Anzeige der ursprünglichen Arbeitsliste bleibt im Abschlussentwurf stabil.
+        return !IsTaskAwaitingVerificationCore(task, includeVisitEvidence: false);
     }
 
-    private bool IsTaskAwaitingVerificationCore(
-        CheckupTask task)
+    private bool IsTaskAwaitingVerificationCore(CheckupTask task) =>
+        IsTaskAwaitingVerificationCore(task, includeVisitEvidence: true);
+
+    private bool IsTaskAwaitingVerificationCore(CheckupTask task, bool includeVisitEvidence)
     {
         if (task.Status
             != CheckupTaskStatus.Open)
@@ -974,7 +977,9 @@ public class CheckupTaskList : INotifyPropertyChanged
                     result =>
                         result.Status
                         == CheckupTaskActionStatus.Successful
-                        && !ControlledRestartEvidencePolicy.IsVerifiedFurtherRestart(task, result))
+                        && !ControlledRestartEvidencePolicy.IsVerifiedFurtherRestart(task, result)
+                        && (!includeVisitEvidence || !TaskVerificationEvidence.Covers(
+                            OwnerSession?.CurrentCustomerCheckupVisit, task, result)))
                 .ToList();
 
         if (successfulActions.Count == 0)
@@ -1444,7 +1449,7 @@ public class CheckupTaskList : INotifyPropertyChanged
         NotifyWorkListChanged();
     }
 
-    private void NotifySummaryChanged()
+    internal void NotifySummaryChanged()
     {
         OnPropertyChanged(
             nameof(OpenTaskCount));

@@ -532,6 +532,8 @@ public class WindowsUpdateAssessmentRule :
 
         if (updateInformation.RecentFailures.Count == 0)
         {
+            if (updateInformation.HistoryReadSuccessfully == false) return;
+
             findings.Add(
                 new CheckupFinding
                 {
@@ -592,8 +594,8 @@ public class WindowsUpdateAssessmentRule :
                           + "30 Tage eine fehlgeschlagene "
                           + "Installation erkannt, für die "
                           + "keine spätere erfolgreiche "
-                          + "Installation desselben Updates "
-                          + "gefunden wurde. Betroffen: "
+                          + "Installation desselben Updates oder eines "
+                          + "bestätigten Ersatzes belegt ist. Betroffen: "
                           + affectedUpdates
                           + ". Der aktuelle Zustand sollte "
                           + "in Windows Update geprüft werden."
@@ -603,7 +605,7 @@ public class WindowsUpdateAssessmentRule :
                           + "fehlgeschlagene Installationen "
                           + "erkannt, für die keine spätere "
                           + "erfolgreiche Installation "
-                          + "desselben Updates gefunden wurde. "
+                          + "desselben Updates oder eines bestätigten Ersatzes belegt ist. "
                           + "Betroffen sind unter anderem: "
                           + affectedUpdates
                           + ". Der aktuelle Zustand sollte "

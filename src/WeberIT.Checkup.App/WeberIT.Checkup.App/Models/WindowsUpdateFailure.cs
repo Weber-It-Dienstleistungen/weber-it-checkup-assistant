@@ -2,6 +2,11 @@
 
 public class WindowsUpdateFailure
 {
+    public Guid? UpdateId { get; set; }
+    public int? RevisionNumber { get; set; }
+    public Guid? ResolvedByUpdateId { get; set; }
+    public DateTime? ResolvedAt { get; set; }
+
     public string Title { get; set; } =
         string.Empty;
 

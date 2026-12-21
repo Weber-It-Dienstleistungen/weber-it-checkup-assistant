@@ -1155,6 +1155,7 @@ public class CustomerDevicesViewModel : BaseViewModel
                     currentVisit,
                     selectedDevice.CheckupSession,
                     afterCheckup);
+            comparison.VerificationStartedAt = scanStartedAt;
         }
         catch (Exception exception)
         {

@@ -87,10 +87,11 @@ public class CheckupSession
         get =>
             _customerCheckupVisits;
 
-        set =>
-            _customerCheckupVisits =
-                value
-                ?? new List<CustomerCheckupVisit>();
+        set
+        {
+            _customerCheckupVisits = value ?? new List<CustomerCheckupVisit>();
+            _taskList.NotifySummaryChanged();
+        }
     }
 
     [JsonIgnore]

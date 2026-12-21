@@ -47,6 +47,7 @@ public class WindowsUpdateInformationProvider :
         };
 
         ReadWindowsUpdateService(information);
+        information.HistoryReadSuccessfully = false;
         ReadUpdateHistory(information);
         ReadOnlineUpdates(information);
 
@@ -872,9 +873,8 @@ public class WindowsUpdateInformationProvider :
             dynamic entries =
                 historyEntries;
 
-            var successfulInstallations =
-                new Dictionary<string, DateTime>(
-                    StringComparer.OrdinalIgnoreCase);
+            bool complete = true;
+            var successfulInstallations = new Dictionary<InstalledRevision, DateTime>();
 
             var failedInstallations =
                 new List<WindowsUpdateFailure>();
@@ -912,9 +912,7 @@ public class WindowsUpdateInformationProvider :
                             ?.Trim()
                         ?? string.Empty;
 
-                    var date =
-                        Convert.ToDateTime(
-                            entry.Date);
+                    DateTime date = Convert.ToDateTime(entry.Date);
 
                     var resultCode =
                         Convert.ToInt32(
@@ -935,15 +933,9 @@ public class WindowsUpdateInformationProvider :
                                 date;
                         }
 
-                        if (!string.IsNullOrWhiteSpace(title)
-                            && (!successfulInstallations.TryGetValue(
-                                    title,
-                                    out DateTime existingSuccessDate)
-                                || date > existingSuccessDate))
-                        {
-                            successfulInstallations[title] =
-                                date;
-                        }
+                        if (ReadHistoryIdentity(historyEntry) is { } key
+                            && (!successfulInstallations.TryGetValue(key, out var previous) || date > previous))
+                            successfulInstallations[key] = date;
 
                         continue;
                     }
@@ -958,9 +950,12 @@ public class WindowsUpdateInformationProvider :
                         Convert.ToInt32(
                             entry.HResult);
 
+                    var identity = ReadHistoryIdentity(historyEntry);
                     failedInstallations.Add(
                         new WindowsUpdateFailure
                         {
+                            UpdateId = identity?.Id,
+                            RevisionNumber = identity?.Revision,
                             Title =
                                 string.IsNullOrWhiteSpace(title)
                                     ? "Unbekanntes Windows-Update"
@@ -976,6 +971,7 @@ public class WindowsUpdateInformationProvider :
                 }
                 catch
                 {
+                    complete = false;
                     // Ein beschädigter Verlaufseintrag
                     // darf die übrige Analyse nicht verhindern.
                 }
@@ -985,19 +981,9 @@ public class WindowsUpdateInformationProvider :
                 }
             }
 
-            information.RecentFailures =
-                failedInstallations
-                    .Where(failure =>
-                        !successfulInstallations.TryGetValue(
-                            failure.Title,
-                            out DateTime laterSuccessDate)
-                        || !failure.Date.HasValue
-                        || laterSuccessDate
-                            <= failure.Date.Value)
-                    .OrderByDescending(
-                        failure => failure.Date)
-                    .Take(5)
-                    .ToList();
+            WindowsUpdateHistory.Evaluate(information, failedInstallations,
+                successfulInstallations, FindReplacements);
+            information.HistoryReadSuccessfully = complete;
         }
         catch
         {
@@ -1009,6 +995,95 @@ public class WindowsUpdateInformationProvider :
             ReleaseComObject(historyEntries);
             ReleaseComObject(updateSearcher);
             ReleaseComObject(updateSession);
+        }
+    }
+
+    private static InstalledRevision? ReadHistoryIdentity(object entry)
+    {
+        object? identity = null;
+        try
+        {
+            identity = ((dynamic)entry).UpdateIdentity;
+            string? id = Convert.ToString(((dynamic)identity).UpdateID);
+            int revision = ((dynamic)identity).RevisionNumber;
+            if (Guid.TryParse(id, out var guid) && guid != Guid.Empty && revision > 0)
+                return new InstalledRevision(guid, revision);
+        }
+        catch
+        {
+            // Der Fehler bleibt auch bei fehlender Identität dokumentiert.
+        }
+        finally { ReleaseComObject(identity); }
+        return null;
+    }
+
+    private static int _checkingReplacements;
+
+    private static Dictionary<Guid, InstalledRevision> FindReplacements(InstalledRevision[] candidates)
+    {
+        if (Interlocked.CompareExchange(ref _checkingReplacements, 1, 0) != 0) return new();
+        var lookup = Task.Run(() =>
+        {
+            try { return ReadCachedReplacements(candidates); }
+            catch { return new Dictionary<Guid, InstalledRevision>(); }
+            finally { Interlocked.Exchange(ref _checkingReplacements, 0); }
+        });
+        // Langsame oder fehlende lokale Metadaten dürfen keinen Befund entkräften.
+        return lookup.Wait(TimeSpan.FromSeconds(5)) ? lookup.Result : new();
+    }
+
+    private static Dictionary<Guid, InstalledRevision> ReadCachedReplacements(InstalledRevision[] candidates)
+    {
+        var replacements = new Dictionary<Guid, InstalledRevision>();
+        object? session = null, searcher = null, result = null, updates = null;
+        try
+        {
+            var type = Type.GetTypeFromProgID("Microsoft.Update.Session");
+            if (type is null) return replacements;
+            session = Activator.CreateInstance(type);
+            if (session is null) return replacements;
+            searcher = ((dynamic)session).CreateUpdateSearcher();
+            ((dynamic)searcher).Online = false;
+            var criteria = string.Join(" or ", candidates.Select(c =>
+                $"(IsInstalled=1 and UpdateID='{c.Id:D}' and RevisionNumber={c.Revision})"));
+            result = ((dynamic)searcher).Search(criteria);
+            if ((int)((dynamic)result).ResultCode != SucceededResult) return replacements;
+            updates = ((dynamic)result).Updates;
+            int count = ((dynamic)updates).Count;
+            for (int i = 0; i < count; i++)
+            {
+                object? update = null, identity = null, replaced = null;
+                try
+                {
+                    update = ((dynamic)updates).Item(i);
+                    identity = ((dynamic)update).Identity;
+                    string id = ((dynamic)identity).UpdateID;
+                    int revision = ((dynamic)identity).RevisionNumber;
+                    var key = new InstalledRevision(Guid.Parse(id), revision);
+                    if (!candidates.Contains(key)) continue;
+                    replaced = ((dynamic)update).SupersededUpdateIDs;
+                    int length = ((dynamic)replaced).Count;
+                    for (int j = 0; j < length; j++)
+                    {
+                        string oldId = ((dynamic)replaced).Item(j);
+                        if (Guid.TryParse(oldId, out var old)) replacements[old] = key;
+                    }
+                }
+                finally
+                {
+                    ReleaseComObject(replaced);
+                    ReleaseComObject(identity);
+                    ReleaseComObject(update);
+                }
+            }
+            return replacements;
+        }
+        finally
+        {
+            ReleaseComObject(updates);
+            ReleaseComObject(result);
+            ReleaseComObject(searcher);
+            ReleaseComObject(session);
         }
     }
 

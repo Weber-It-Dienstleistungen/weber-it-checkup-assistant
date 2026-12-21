@@ -1236,12 +1236,10 @@
 
                     <TextBlock
                         Margin="0,10,0,0"
-                        Foreground="{StaticResource TextSecondaryBrush}"
-                        Text="Keine relevanten fehlgeschlagenen Installationen im ausgewerteten Verlauf erfasst.">
-
+                        Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap">
                         <TextBlock.Style>
-
                             <Style TargetType="TextBlock">
+                                <Setter Property="Text" Value="Keine relevanten fehlgeschlagenen Installationen im ausgewerteten Verlauf erfasst." />
 
                                 <Setter
                                     Property="Visibility"
@@ -1258,13 +1256,13 @@
                                             Value="Visible" />
 
                                     </DataTrigger>
-
+                                    <DataTrigger Binding="{Binding HistoryReadSuccessfully}" Value="False">
+                                        <Setter Property="Visibility" Value="Visible" />
+                                        <Setter Property="Text" Value="Der lokale Updateverlauf ist nicht vollständig auswertbar." />
+                                    </DataTrigger>
                                 </Style.Triggers>
-
                             </Style>
-
                         </TextBlock.Style>
-
                     </TextBlock>
 
                     <ItemsControl
