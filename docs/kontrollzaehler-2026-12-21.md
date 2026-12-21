@@ -37,18 +37,32 @@ Nachgewiesene spätere Erfolge bleiben mit dem ursprünglichen Fehler unter
 ResolvedHistoryFailures im neuen Scan gespeichert. Die Bewertungsgewichte
 bleiben unverändert. Archivierte Scans werden nicht neu bewertet.
 
-## Prüfung und ausstehende Abnahme
+## Prüfung und Praxistest
 
 Debug und Release unter Linux mit Windows-Targeting gebaut. 159 erfolgreich
 ausgeführte Modell- und Servicetests aus zwölf Blöcken, darunter zwölf neue
 Zählertests und zehn neue Verlaufstests. Die vier bekannten CS8602-Stellen
 in den Bereinigungstests bleiben bestehen.
 
-1. Vollständigen SandboxTestRunner unter Windows ohne erhöhte Rechte prüfen
-   (223 Tests, 23 Blöcke).
-2. Release neu bauen und den laufenden Checkup öffnen. Die bereits kontrollierte
-   manuelle G-HUB-Bestätigung darf den Zähler nicht erhöhen. Die übrigen
-   Programmupdates bleiben sichtbar.
-3. Bei der nächsten Abschlusskontrolle den gespeicherten Entwurf und den
-   Zähler vor und nach erneutem Öffnen prüfen. Den Windows-Verlauf anhand
-   tatsächlich vorhandener Installationsereignisse abgleichen.
+### Windows-Praxistest am 21.12.2026
+
+Geprüfter Anwendungsstand `25a535e`. Alle 223 Tests in 23 Blöcken bestanden,
+darunter 12 Kontrollzählertests und 10 Tests zum Windows-Updateverlauf.
+Der Release-Build war erfolgreich.
+
+Nach der WinGet-Zwischenprüfung stand der Kontrollzähler auf 0. Die manuelle
+G-HUB-Bestätigung blieb dokumentiert. Session und Windows-Terminal waren
+weiterhin offen. Nach dem Speichern des Abschlussentwurfs und nach dem
+Neustart der Anwendung blieb der Zähler jeweils auf 0. Der Übergang von
+einem positiven Zähler auf 0 durch die Abschlusskontrolle wurde in diesem
+Durchlauf nur automatisiert geprüft.
+
+Die unabhängige Windows-Abfrage ergab ein ausstehendes Defender-Update
+(KB2267602). Der Verlauf dokumentierte einen früheren Fehler bei KB5135566
+und spätere Erfolge bei KB5143579 und KB5143899. Die lokale Abfrage lieferte
+nur KB5143899 ohne ausgewiesene Ersetzungen. Der historische Fehler bleibt
+mangels Nachweis ungeklärt. Der positive Ersatzfall wurde nur automatisiert
+geprüft.
+
+Offen ist die Sichtprüfung, ob der Abschlussentwurf nach dem Neustart
+weiterhin bearbeitet werden kann. Der Checkup bleibt bis dahin offen.
