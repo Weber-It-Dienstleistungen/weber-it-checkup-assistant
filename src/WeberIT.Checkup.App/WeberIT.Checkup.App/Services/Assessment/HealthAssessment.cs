@@ -51,7 +51,9 @@ internal static class HealthAssessment
             if (h.CriticalWarning is byte warning && (warning & 0x3f) != 0)
                 Report("nvme", $"NVMe-Warnung 0x{warning:X2}", (warning & 0x0c) != 0
                     ? FindingSeverity.Critical : FindingSeverity.Warning);
-            if (h.WearPercent >= 100)
+            if (assessment.ScoringVersion >= 7 && h.WearPercent is >= 80)
+                Report("wear", "Erhöhter Nennverschleiß – siehe Planung", FindingSeverity.Information);
+            else if (h.WearPercent >= 100)
                 Report("wear", "Nennverschleiß erreicht", FindingSeverity.Warning);
             else if (scoreHealth && h.WearPercent is >= 80)
                 Report("wear", "Erhöhter Nennverschleiß", FindingSeverity.Recommendation);
@@ -61,7 +63,7 @@ internal static class HealthAssessment
 
         var health = session.HardwareInformation.Health;
         if (health is null) return;
-        var batterySeverity = !scoreHealth ? FindingSeverity.Information
+        var batterySeverity = !scoreHealth || assessment.ScoringVersion >= 7 ? FindingSeverity.Information
             : health.Batteries.Any(b => b.CapacityPercent is < 60) ? FindingSeverity.Warning
             : health.Batteries.Any(b => b.CapacityPercent is < 80) ? FindingSeverity.Recommendation
             : FindingSeverity.Information;

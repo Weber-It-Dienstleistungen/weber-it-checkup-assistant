@@ -478,6 +478,15 @@ public sealed class DiagnosticPdfReportService :
         var assessment =
             checkupSession.Assessment;
 
+        if (!string.IsNullOrEmpty(assessment.HardwareWarning))
+        {
+            var warning = section.AddParagraph(assessment.HardwareWarning);
+            warning.Format.Font.Bold = true;
+            warning.Format.Font.Color = DangerColor;
+            warning.Format.Font.Size = Unit.FromPoint(13);
+            warning.Format.SpaceAfter = Unit.FromPoint(6);
+        }
+
         AddKeyValueTable(
             section,
             new[]

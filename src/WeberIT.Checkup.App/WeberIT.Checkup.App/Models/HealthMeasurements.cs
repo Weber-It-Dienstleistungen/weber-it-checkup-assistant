@@ -4,6 +4,16 @@ namespace WeberIT.Checkup.App.Models;
 
 public sealed class DriveHealth
 {
+    public string? Controller { get; set; }
+    public string? NvmeDiagnostic { get; set; }
+    public ulong? ReadUnits { get; set; }
+    public ulong? ReadCommands { get; set; }
+    public ulong? WriteCommands { get; set; }
+    public ulong? BusyMinutes { get; set; }
+    public ulong? UnsafeShutdowns { get; set; }
+    public ulong? ErrorEntries { get; set; }
+    public byte? Spare { get; set; }
+    public byte? SpareThreshold { get; set; }
     public string? Firmware { get; set; }
     public bool? PredictFailure { get; set; }
     public int? TemperatureC { get; set; }
@@ -31,12 +41,30 @@ public sealed class DriveHealth
         + (WrittenUnits is ulong units ? $"ca. {units * 512000m / 1000000000m:N2} GB" : "k. A."),
         $"Nicht korrigierbare Fehler (Lesen / Schreiben): {Value(ReadErrors)} / {Value(WriteErrors)}"
         + $" · NVMe-Medienfehler: {Value(MediaErrors)}",
-        SmartRaw ?? "SMART-Sektorattribute: k. A."
+        (SmartRaw ?? "SMART-Sektorattribute: k. A.")
+            + (Controller is null ? "" : $" · Controllerdienst {Controller}")
+            + (NvmeDiagnostic is null ? "" : $" · NVMe-Abfrage {NvmeDiagnostic}")
+            + (Spare is null ? "" : $"\nNVMe · Reserve {Spare} % (Schwelle {SpareThreshold} %) · Unsichere Abschaltungen {Value(UnsafeShutdowns)}"
+                + $" · Fehlerprotokoll {Value(ErrorEntries)} · Aktiv {Value(BusyMinutes)} min"
+                + $"\nGelesen {(ReadUnits is ulong read ? $"{read * 0.000512m:N2} GB" : "k. A.")}"
+                + $" · Lese-/Schreibbefehle {Value(ReadCommands)} / {Value(WriteCommands)}")
     });
 }
 
 public sealed class BatteryHealth
 {
+    public bool Native { get; set; }
+    public bool Relative { get; set; }
+    public string? Identity { get; set; }
+    public string? Manufacturer { get; set; }
+    public string? Model { get; set; }
+    public string? Chemistry { get; set; }
+    public DateTime? Manufactured { get; set; }
+    public double? TemperatureC { get; set; }
+    public uint? Voltage { get; set; }
+    public uint? PowerState { get; set; }
+    public uint? Current { get; set; }
+    public int? Rate { get; set; }
     public uint? Design { get; set; }
     public uint? Full { get; set; }
     public uint? Cycles { get; set; }
@@ -47,6 +75,12 @@ public sealed class BatteryHealth
         $"Auslegung / Vollladung (Treiberwerte): {Design?.ToString() ?? "k. A."} / {Full?.ToString() ?? "k. A."}"
         + $" · Kapazität: {(CapacityPercent is double p ? $"{p:F1} %" : "k. A.")}"
         + $" · Ladezyklen (gemeldet): {Cycles?.ToString() ?? "k. A."}"
+        + (Native ? $" · Battery API · {Manufacturer} {Model} {Chemistry}"
+            + (Manufactured is DateTime date ? $" · {date:dd.MM.yyyy}" : "")
+            + $"\nLadung {Current?.ToString() ?? "k. A."} {(Relative ? "relativ" : "mWh")}"
+            + $" · Spannung {Voltage?.ToString() ?? "k. A."} mV · Leistung {Rate?.ToString() ?? "k. A."} {(Relative ? "relativ/h" : "mW")}"
+            + (PowerState is uint flags ? ((flags & 1) != 0 ? " · Netzbetrieb" : " · Akkubetrieb") : "")
+            + (TemperatureC is double temp ? $" · {temp:F1} °C" : "") : "")
         + (CapacityLimitation is null ? "" : $" · {CapacityLimitation}");
 }
 

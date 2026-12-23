@@ -17,7 +17,7 @@ internal static class BatteryCapacityCheck
             else if (battery.Design == battery.Full)
                 battery.CapacityLimitation = "Identische Treiberwerte ohne bestätigte Auslegungskapazität.";
         }
-        if (batteries.Count != 1 || batteries[0].Design is not > 0 || batteries[0].Design != batteries[0].Full)
+        if (batteries.Count != 1 || batteries[0].Relative || batteries[0].Design is not > 0 || batteries[0].Design != batteries[0].Full)
             return;
 
         var file = Path.Combine(Path.GetTempPath(), $"checkup-{Guid.NewGuid():N}.xml");

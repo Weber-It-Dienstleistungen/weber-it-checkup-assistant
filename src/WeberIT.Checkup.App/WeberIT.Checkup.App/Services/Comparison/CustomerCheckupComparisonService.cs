@@ -93,6 +93,7 @@ public sealed class CustomerCheckupComparisonService :
             Actions = BuildActionSummaries(workingCheckup.TaskList)
         };
 
+        comparison.HardwareWarning = afterSnapshot.Assessment.HardwareWarning;
         comparison.HealthDetails = HealthComparison.Describe(beforeCheckup, afterSnapshot);
         if (comparison.BeforeScoringVersion >= 5 && comparison.HardwareScore.IsComparable
             && !HealthComparison.SameCoverage(beforeCheckup, afterSnapshot))

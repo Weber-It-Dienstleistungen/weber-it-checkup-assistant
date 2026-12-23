@@ -131,7 +131,7 @@ public static class CheckupTaskGenerator
             finding);
 
         if (finding.Severity == FindingSeverity.Information && finding.Code is
-            "hardware.memory.very-low" or "hardware.memory.upgrade-recommended" or "hardware.storage.relevant-hdd" or "hardware.battery.capacity")
+            "hardware.memory.very-low" or "hardware.memory.upgrade-recommended" or "hardware.storage.relevant-hdd" or "hardware.battery.capacity" or "hardware.storage.sensor-wear")
             return null;
 
         var template = finding.Code.StartsWith("hardware.storage.sensor-", StringComparison.Ordinal)

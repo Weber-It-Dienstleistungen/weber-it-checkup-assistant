@@ -4,6 +4,8 @@ namespace WeberIT.Checkup.App.Models;
 
 public class CheckupAssessment
 {
+    public string HardwareWarning { get; set; } = string.Empty;
+    public string HardwareOutlook { get; set; } = string.Empty;
     public int ScoringVersion { get; set; }
 
     public DateTime? AssessmentCreatedAt { get; set; }
@@ -117,7 +119,7 @@ public class CheckupAssessment
 
     [JsonIgnore]
     public string HardwarePlanningHorizonText =>
-        HardwarePlanningHorizon switch
+        ScoringVersion >= 7 && HardwareWarning.Length == 0 ? "Hardwareplanung" : HardwarePlanningHorizon switch
         {
             HardwarePlanningHorizon.LongTermSuitable =>
                 "Langfristig geeignet",

@@ -120,6 +120,7 @@ public partial class CustomerCheckupCompletionDialog :
         ImportantFindingItems
     { get; }
 
+    public string HardwareWarning => _comparison.HardwareWarning;
     public string HealthDetails => _comparison.HealthDetails;
 
     public IReadOnlyList<string> ComparisonNotes { get; }

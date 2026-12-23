@@ -3,6 +3,7 @@ using System.IO;
 using System.Management;
 using System.Runtime.InteropServices;
 using Microsoft.Win32.SafeHandles;
+using WeberIT.Checkup.App.Services.Hardware;
 using WeberIT.Checkup.App.Models;
 
 namespace WeberIT.Checkup.App.Services.Storage;
@@ -53,13 +54,17 @@ internal static class DriveHealthReader
                 if (disk.Health.SmartRaw is not null) AddSource(disk.Health, "ATA-Attribute");
             }
         });
-        foreach (var disk in disks.Where(d => d.BusType == StorageBusType.Nvme && !d.IsVirtual))
+        // A RAID/SCSI presentation can hide NVMe. Match the opened interface by device number.
+        var devices = new NativeDevices(TextWriter.Null);
+        devices.Scan("Disk", new Guid("53F56307-B6BF-11D0-94F2-00A0C91EFB8B"), 0, (handle, controller) =>
         {
-            if (disk.DiskNumber is not int number || number < 0 ||
-                !string.Equals(disk.DeviceId, $@"\\.\PhysicalDrive{number}", StringComparison.OrdinalIgnoreCase))
-                continue;
-            ReadNvme(disk.DeviceId, disk.Health!);
-        }
+            if (devices.Query(handle, "Number", 0x2D1080, [], 12, 12) is not { } data) return;
+            int number = BitConverter.ToInt32(data, 4);
+            var matches = disks.Where(d => !d.IsVirtual && number >= 0 && d.DiskNumber == number).ToList();
+            if (matches.Count != 1 || matches[0].Health is not { } health) return;
+            health.Controller = controller;
+            ReadNvme(devices, handle, health);
+        });
 
         if (disks.Any(d => !d.IsVirtual && d.DiskNumber >= 0 && d.Health is { } h
             && (h.TemperatureC is null || h.PowerOnHours is null || h.ReadErrors is null
@@ -167,17 +172,8 @@ internal static class DriveHealthReader
         return values.Count == 0 ? null : "ATA-Rohbytes (herstellerspezifisch): " + string.Join(", ", values);
     }
 
-    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-    private static extern SafeFileHandle CreateFile(string name, uint access, FileShare share,
-        IntPtr security, FileMode mode, uint flags, IntPtr template);
-    [DllImport("kernel32.dll", SetLastError = true)]
-    private static extern bool DeviceIoControl(SafeFileHandle device, uint code, byte[] input, int inputSize,
-        [Out] byte[] output, int outputSize, out int returned, IntPtr overlapped);
-
-    private static void ReadNvme(string device, DriveHealth health)
+    private static void ReadNvme(NativeDevices devices, SafeFileHandle handle, DriveHealth health)
     {
-        using var handle = CreateFile(device, 0, FileShare.ReadWrite, IntPtr.Zero, FileMode.Open, 0, IntPtr.Zero);
-        if (handle.IsInvalid) return;
         // STORAGE_PROPERTY_QUERY + STORAGE_PROTOCOL_SPECIFIC_DATA + SMART/Health Log (02h).
         var request = new byte[8 + 40 + 512];
         void Put(int index, int value) => BinaryPrimitives.WriteInt32LittleEndian(request.AsSpan(index), value);
@@ -186,16 +182,12 @@ internal static class DriveHealthReader
         Put(16, 2);
         Put(24, 40);
         Put(28, 512);
-        // Geräteabfrage, dann Controller-Abfrage bei fehlendem Health-Log.
-        foreach (var property in new[] { 50, 49 })
-        {
-            Put(0, property);
-            var response = new byte[request.Length];
-            if (DeviceIoControl(handle, 0x002D1400, request, request.Length, response, response.Length,
-                out var bytes, IntPtr.Zero) && bytes >= 48 && bytes <= response.Length)
-                DecodeNvme(response.AsSpan(0, bytes), health);
-            if (health.CriticalWarning.HasValue) break;
-        }
+        // Adapter-wide counters cannot safely be attributed to an individual disk.
+        Put(0, 50);
+        var response = devices.Query(handle, "NVMe", 0x002D1400, request, request.Length, 48);
+        if (response is not null) DecodeNvme(response, health);
+        if (health.CriticalWarning is null)
+            health.NvmeDiagnostic = devices.LastError is int code ? $"Win32 {code}" : "Antwort nicht verwertbar";
     }
 
     internal static void DecodeNvme(ReadOnlySpan<byte> response, DriveHealth health)
@@ -217,8 +209,15 @@ internal static class DriveHealthReader
         health.PowerOnHours = Counter(log[128..]) ?? health.PowerOnHours;
         health.PowerCycles = Counter(log[112..]);
         health.MediaErrors = Counter(log[160..]);
-        var written = Counter(log[48..]);
-        health.WrittenUnits = written is > 0 ? written : null;
+        health.ReadUnits = Counter(log[32..]);
+        health.WrittenUnits = Counter(log[48..]);
+        health.UnsafeShutdowns = Counter(log[144..]);
+        health.ErrorEntries = Counter(log[176..]);
+        health.Spare = log[3];
+        health.SpareThreshold = log[4];
+        health.ReadCommands = Counter(log[64..]);
+        health.WriteCommands = Counter(log[80..]);
+        health.BusyMinutes = Counter(log[96..]);
         AddSource(health, "NVMe SMART");
     }
 

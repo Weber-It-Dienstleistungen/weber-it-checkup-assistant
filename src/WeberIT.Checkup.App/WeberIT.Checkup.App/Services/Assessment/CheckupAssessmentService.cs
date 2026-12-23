@@ -44,7 +44,7 @@ public class CheckupAssessmentService :
      */
     // Version 3 beruecksichtigt nachgewiesenen Cleanup-Arbeitsabschluss.
     // Laufende V2-Vorgaenge behalten die unveraenderte V2-Bewertung.
-    private const int CurrentScoringVersion = 6;
+    private const int CurrentScoringVersion = 7;
 
     private readonly IEnumerable<ICheckupAssessmentRule>
         _assessmentRules;
@@ -107,7 +107,7 @@ public class CheckupAssessmentService :
         if (beforeVersion == 2)
             return AssessCore(afterCheckup, 2, null);
 
-        ulong? relevantBytes = beforeVersion is 3 or 4 or 5 or 6
+        ulong? relevantBytes = beforeVersion is 3 or 4 or 5 or 6 or 7
             ? CleanupScorePotentialService.GetScoreRelevantSafePotentialBytes(
                 afterCheckup.CleanupPotentialInformation,
                 workingCheckup.TaskList,
@@ -116,19 +116,21 @@ public class CheckupAssessmentService :
                 scanStartedAt)
             : null;
 
-        var version = beforeVersion is 3 or 4 or 5 ? beforeVersion : CurrentScoringVersion;
-        return AssessCore(afterCheckup, version, relevantBytes,
-            acceptRisk: beforeVersion is 4 or 5 or 6
+        var version = beforeVersion is 3 or 4 or 5 or 6 ? beforeVersion : CurrentScoringVersion;
+        var result = AssessCore(afterCheckup, version, relevantBytes,
+            acceptRisk: beforeVersion is 4 or 5 or 6 or 7
                 ? finding => CheckupRiskAcceptancePolicy.IsAcceptedForFinding(
                     finding, workingCheckup.TaskList, visit.BeforeCheckup.TaskList,
                     ToOffset(entranceDate), scanStartedAt)
                 : null,
-            confirmOptimization: beforeVersion is 4 or 5 or 6
+            confirmOptimization: beforeVersion is 4 or 5 or 6 or 7
                 ? finding => CheckupRiskAcceptancePolicy.IsStartupReviewConfirmed(
                     finding, workingCheckup.TaskList, visit.BeforeCheckup.TaskList,
                     visit.BeforeCheckup.StartupInformation, afterCheckup.StartupInformation,
                     ToOffset(entranceDate), scanStartedAt)
                 : null);
+        HardwareForecast.Apply(afterCheckup, result, workingCheckup.CustomerCheckupVisits);
+        return result;
     }
 
     private static DateTimeOffset ToOffset(DateTime value) =>
@@ -167,9 +169,9 @@ public class CheckupAssessmentService :
 
         foreach (var finding in assessment.Findings)
         {
-            finding.IsCustomerRiskAccepted = scoringVersion is 4 or 5 or 6
+            finding.IsCustomerRiskAccepted = scoringVersion is 4 or 5 or 6 or 7
                 && acceptRisk is not null && acceptRisk(finding);
-            finding.IsOptimizationReviewConfirmed = scoringVersion is 4 or 5 or 6
+            finding.IsOptimizationReviewConfirmed = scoringVersion is 4 or 5 or 6 or 7
                 && confirmOptimization is not null && confirmOptimization(finding);
         }
 
@@ -203,13 +205,14 @@ public class CheckupAssessmentService :
         checkupSession.TaskList =
             CheckupTaskGenerator.Generate(
                 assessment.Findings,
-                includeRoutineCleanup && scoringVersion is 4 or 5 or 6
+                includeRoutineCleanup && scoringVersion is 4 or 5 or 6 or 7
                     && checkupSession.CleanupPotentialInformation.AnalysisDate.HasValue
                     && checkupSession.CleanupPotentialInformation.AnalysisStatus
                         != CleanupMeasurementStatus.NotAnalyzed
                     && !string.IsNullOrWhiteSpace(checkupSession.CleanupPotentialInformation.TargetVolume));
 
         if (scoringVersion >= 5) HealthAssessment.DescribeCoverage(checkupSession, assessment, scoringVersion >= 6);
+        HardwareForecast.Apply(checkupSession, assessment, checkupSession.CustomerCheckupVisits);
         return assessment;
     }
 }

@@ -1435,6 +1435,8 @@ public class CustomerDevicesViewModel : BaseViewModel
 
         try
         {
+            Services.Assessment.HardwareForecast.Apply(entranceCheckup, entranceCheckup.Assessment,
+                previousCheckupSession.CustomerCheckupVisits);
             customerCheckupVisit =
                 CustomerCheckupVisit.Start(entranceCheckup);
         }

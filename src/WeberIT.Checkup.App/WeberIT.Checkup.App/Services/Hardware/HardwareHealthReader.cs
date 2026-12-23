@@ -26,6 +26,7 @@ internal static class HardwareHealthReader
                     });
             }
         }
+        NativeBattery.Enrich(health);
         BatteryCapacityCheck.Verify(health.Batteries);
         try
         {

@@ -35,6 +35,7 @@ internal static class HealthComparison
         void Add(string title, CheckupSnapshot scan)
         {
             lines.Add(title);
+            if (scan.Assessment.ScoringVersion >= 7) lines.Add(scan.Assessment.HardwareOutlook);
             foreach (var disk in Drives(scan))
             {
                 lines.Add($"{disk.DiskNumberText} · {disk.Manufacturer} {disk.Model} · {disk.HealthStatusText}");

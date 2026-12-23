@@ -563,6 +563,8 @@
                                         Foreground="{StaticResource TextMutedBrush}"
                                         Text="{Binding HardwareScoreReasonText, Mode=OneWay}"
                                         TextWrapping="Wrap" />
+                            <TextBlock Text="{Binding HardwareWarning}" TextWrapping="Wrap" FontSize="15"
+                                       FontWeight="Bold" Foreground="{StaticResource DangerBrush}" />
 
                                 </StackPanel>
 

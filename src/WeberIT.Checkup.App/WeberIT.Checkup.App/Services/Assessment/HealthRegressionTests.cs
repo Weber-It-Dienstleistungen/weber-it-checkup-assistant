@@ -31,7 +31,7 @@ public static class HealthRegressionTests
         scan.StorageInformation.PhysicalDrives.Add(drive);
         CheckupAssessment Assess() => scan.Assessment = service.Assess(scan);
         var entry = Assess();
-        Test("V6: RAM, HDD und Betriebsstunden neutral", entry.ScoringVersion == 6
+        Test("V7: RAM, HDD und Betriebsstunden neutral", entry.ScoringVersion == 7
             && entry.HardwareCondition.Score == 100 && entry.Findings.Count(f => f.Title.StartsWith("Optional:")) == 2);
         Test("Keine Pflichtaufgabe zur Aufrüstung", !scan.TaskList.Tasks.Any(t => t.TaskCode.StartsWith("task.hardware.")));
         var visit = new CustomerCheckupVisit { StartedAt = now, BeforeCheckup = CheckupSnapshot.Capture(scan) };
@@ -77,9 +77,9 @@ public static class HealthRegressionTests
         drive.Health.MediaErrors = null;
         drive.Health.WearPercent = 85;
         var wearScore = Assess().HardwareCondition.Score;
-        Test("Erhöhter Verschleiß gewichtet", wearScore < 100);
+        Test("Verschleiß allein neutral", wearScore == 100);
         drive.Health.MediaErrors = 1;
-        Test("Datenträgerbefunde werden nicht doppelt abgezogen", Assess().HardwareCondition.Score == wearScore);
+        Test("Medienfehler trotz neutralem Verschleiß erkannt", Assess().HardwareCondition.Score < wearScore);
         drive.Health.MediaErrors = null;
         drive.Health.WearPercent = null;
         health.BatteryQueryComplete = true;
@@ -87,8 +87,8 @@ public static class HealthRegressionTests
         Test("Gesunder Akku neutral", Assess().HardwareCondition.Score == 100);
         health.Batteries[0].Full = 70;
         var batteryAssessment = Assess();
-        Test("Verschlissener Akku gewichtet", batteryAssessment.HardwareCondition.Score < 100
-            && batteryAssessment.Findings.Any(f => f.Code == "hardware.battery.capacity" && f.AssessmentTarget == FindingAssessmentTarget.HardwareCondition));
+        Test("Verringerte Kapazität allein neutral", batteryAssessment.HardwareCondition.Score == 100
+            && batteryAssessment.Findings.Any(f => f.Code == "hardware.battery.capacity" && f.AssessmentTarget == FindingAssessmentTarget.InformationOnly));
         var batterySnapshot = CheckupSnapshot.Capture(scan);
         health.Batteries[0].Full = null;
         Test("Fehlender Akkumesswert nicht als Defekt gewertet", Assess().HardwareCondition.Score == 100
@@ -106,7 +106,7 @@ public static class HealthRegressionTests
         Test("V5 bleibt trotz neuer V6-Regeln unverändert", v5Result.ScoringVersion == 5 && v5Result.HardwareCondition.Score == 100
             && !v5After.TaskList.Tasks.Any(t => t.TaskCode == "task.hardware.battery"));
         drive.Health.WearPercent = 100;
-        Test("Nennverschleiß als Warnung", Assess().HardwareCondition.Score < 100);
+        Test("Nennverschleiß allein neutral", Assess().HardwareCondition.Score == 100);
         drive.Health.WearPercent = null;
         health.Events.Add(new() { Count = 1, Level = 2, Latest = now.AddDays(-12) });
         Test("Alter Einzelbefund neutral", !Assess().Findings.Any(f => f.Code == "hardware.events.review"));
@@ -191,6 +191,78 @@ public static class HealthRegressionTests
         var partial = new CustomerCheckupAreaComparison { AreaCode = "program-updates", IsAfterEvaluable = true, AfterPackageCount = 0 };
         Test("Fehlender Erstscan ist kein Nullbefund", CustomerCheckupReportWording.AreaPackageCount(partial, true) == "k. A."
             && CustomerCheckupReportWording.AreaPackageCount(partial, false) == CustomerCheckupReportWording.PackageCount(0));
+
+        var nativeBattery = Hardware.NativeBattery.Parse(Convert.FromHexString(
+            "00000080000000004C496F6E528100005281000040090000DC0F0000000000006A000000"));
+        Test("Battery API Feldpositionen", nativeBattery is { Design: 33106, Full: 33106, Cycles: 106, Relative: false });
+        Test("USV und unvollständige Batterieantwort ausgeschlossen", Hardware.NativeBattery.Parse(new byte[36]) is null
+            && Hardware.NativeBattery.Parse(new byte[12]) is null);
+
+        var sample = new CheckupSession { ScanDate = now };
+        sample.HardwareInformation.InstalledMemory = "8 GB";
+        var ssdHealth = new DriveHealth { WearPercent = 0 };
+        bytes[48] = 0;
+        bytes[51] = 100;
+        bytes[52] = 5;
+        bytes[53] = 40;
+        BitConverter.TryWriteBytes(bytes.AsSpan(96), 86414458UL);
+        DriveHealthReader.DecodeNvme(bytes, ssdHealth);
+        Test("Gerätewert vor Windows-Nullwert", ssdHealth is { WearPercent: 40, Spare: 100, SpareThreshold: 5,
+            WrittenUnits: 86414458, UnsafeShutdowns: 0 });
+        var disk = new PhysicalDriveInformation { DiskNumber = 0, BusType = StorageBusType.Raid, MediaType = StorageMediaType.Ssd,
+            Model = "Test NVMe", SerialNumber = "SSD-001", IsSystemDrive = true, HealthStatus = StorageHealthStatus.Healthy,
+            Health = ssdHealth };
+        sample.StorageInformation.PhysicalDrives.Add(disk);
+        var cell = new BatteryHealth { Identity = "battery-A", Design = 100, Full = 80 };
+        sample.HardwareInformation.Health = new() { BatteryQueryComplete = true, Batteries = [cell], LogAvailable = true };
+        CheckupAssessment Forecast() => sample.Assessment = service.Assess(sample);
+        Test("Erster Scan ohne Hochrechnung", Forecast().HardwareWarning == "" && sample.Assessment.HardwareOutlook.Contains("fehlen"));
+        var prior = CheckupSnapshot.Capture(sample);
+        prior.ScanDate = now.AddDays(-365);
+        sample.CustomerCheckupVisits.Add(new() { Status = CustomerCheckupVisitStatus.Completed, AfterCheckup = prior });
+        ssdHealth.WearPercent = 70;
+        cell.Full = 70;
+        var forecast = Forecast();
+        Test("Genau 365 Tage und beide Komponenten", forecast.HardwareWarning.Contains("Test NVMe")
+            && forecast.HardwareWarning.Contains("Akku 1") && forecast.HardwareCondition.Score == 100);
+        Test("Warnung bleibt im Snapshot", CheckupSnapshot.Capture(sample).Assessment.HardwareWarning == forecast.HardwareWarning);
+        prior.ScanDate = now.AddDays(-366);
+        Test("Grenze erst nach 365 Tagen", Forecast().HardwareWarning == "");
+        prior.ScanDate = now.AddDays(-89);
+        Test("Kurzer Messabstand", Forecast().HardwareWarning == "");
+        prior.ScanDate = now.AddDays(-180);
+        disk.SerialNumber = "SSD-002";
+        cell.Identity = "battery-B";
+        Test("Komponententausch", Forecast().HardwareWarning == "");
+        disk.SerialNumber = "SSD-001";
+        cell.Identity = "battery-A";
+        cell.CapacityLimitation = "Unbestätigt";
+        prior.StorageInformation.PhysicalDrives.Single().Health!.Spare = null;
+        Test("Altes Adapterprotokoll nicht als Gerätehistorie verwenden", Forecast().HardwareWarning == "");
+        prior.StorageInformation.PhysicalDrives.Single().Health!.CriticalWarning = null;
+        Test("Unvergleichbarer Windows-Wert und fehlende Akkureferenz", Forecast().HardwareWarning == "");
+        ssdHealth.WearPercent = 100;
+        Test("Nennlebensdauer ohne Punktabzug", Forecast().HardwareWarning.Contains("Nennverschleiß")
+            && sample.Assessment.HardwareCondition.Score == 100);
+        ssdHealth.PredictFailure = true;
+        Test("Akute SMART-Warnung auch ohne Verlauf", Forecast().HardwareWarning.Contains("SOFORT")
+            && sample.Assessment.HardwareCondition.Score < 100);
+        Test("Veraltete Messung verworfen", HardwareForecast.Project(95, [(731, 80)]) is null);
+        Test("Keine Hochrechnung mit fehlender Zwischenmessung", HardwareForecast.Project(95, [(10, null), (180, 80)]) is null);
+        Test("Rückläufiger Verschleiß verwirft Trend", HardwareForecast.Project(95, [(20, 96), (200, 80)]) is null);
+
+        var older = new CheckupSession { ScanDate = now };
+        older.HardwareInformation.InstalledMemory = "8 GB";
+        older.StorageInformation.PhysicalDrives.Add(new() { IsSystemDrive = true, HealthStatus = StorageHealthStatus.Healthy,
+            MediaType = StorageMediaType.Ssd, Health = new() { WearPercent = 85 } });
+        older.Assessment = service.Assess(older);
+        older.Assessment.ScoringVersion = 6;
+        var active = new CustomerCheckupVisit { StartedAt = now, BeforeCheckup = CheckupSnapshot.Capture(older) };
+        older.CustomerCheckupVisits.Add(active);
+        var control = CheckupSnapshot.Capture(older).RestoreAsSession();
+        control.ScanDate = now.AddMinutes(10);
+        var v6 = service.AssessCompletion(control, older, active, new DateTimeOffset(now.AddMinutes(5)));
+        Test("V6-Abschluss gewichtet weiterhin Verschleiß", v6.ScoringVersion == 6 && v6.HardwareCondition.Score < 100);
 
         return $"Alle {passed.Count} Gesundheits- und Vergleichstests bestanden." + Environment.NewLine
             + string.Join(Environment.NewLine, passed);

@@ -40,6 +40,7 @@ public sealed class CustomerCheckupComparison
 
     public List<CustomerCheckupActionSummary> Actions { get; set; } = new();
 
+    public string HardwareWarning { get; set; } = string.Empty;
     public string HealthDetails { get; set; } = string.Empty;
 
     public List<string> ComparisonNotes { get; set; } = new();

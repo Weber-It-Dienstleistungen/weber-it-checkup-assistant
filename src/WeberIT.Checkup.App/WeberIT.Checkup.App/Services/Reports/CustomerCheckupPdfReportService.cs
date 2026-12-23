@@ -199,6 +199,14 @@ public sealed class CustomerCheckupPdfReportService :
             device,
             visit);
 
+        if (visit.AfterCheckup?.Assessment is { ScoringVersion: >= 7 } assessment)
+        {
+            var warning = assessment.HardwareWarning.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries);
+            for (int i = 1; i < warning.Length; i++)
+                AddCallout(customerSection, i == 1 ? warning[0] : "ACHTUNG – HARDWARE PRÜFEN", warning[i], DangerColor);
+            customerSection.AddParagraph(assessment.HardwareOutlook).Format.Font.Size = Unit.FromPoint(10);
+        }
+
         AddCustomerSummary(
             customerSection,
             comparison);
@@ -2187,6 +2195,8 @@ public sealed class CustomerCheckupPdfReportService :
 
         titleParagraph.Format.Font.Bold = true;
         titleParagraph.Format.Font.Color = accentColor;
+        if (title.StartsWith("ACHTUNG", StringComparison.Ordinal))
+            titleParagraph.Format.Font.Size = Unit.FromPoint(14);
 
         titleParagraph.Format.SpaceAfter =
             Unit.FromPoint(3);
