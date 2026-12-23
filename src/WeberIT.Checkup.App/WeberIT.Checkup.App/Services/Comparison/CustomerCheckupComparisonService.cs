@@ -834,13 +834,11 @@ public sealed class CustomerCheckupComparisonService :
                     afterEvaluation.IsEvaluable,
                     findings);
 
-            var packages = area.Code == "program-updates"
-                && ProgramUpdateIntermediateScan.IsReliableAnalysis(beforeCheckup.ProgramUpdateInformation)
-                && ProgramUpdateIntermediateScan.IsReliableAnalysis(afterCheckup.ProgramUpdateInformation);
+            var packages = area.Code == "program-updates";
             result.Add(new CustomerCheckupAreaComparison
             {
-                BeforePackageCount = packages ? beforeCheckup.ProgramUpdateInformation.AvailableUpdateCount : null,
-                AfterPackageCount = packages ? afterCheckup.ProgramUpdateInformation.AvailableUpdateCount : null,
+                BeforePackageCount = packages && beforeEvaluation.IsEvaluable ? beforeCheckup.ProgramUpdateInformation.AvailableUpdateCount : null,
+                AfterPackageCount = packages && afterEvaluation.IsEvaluable ? afterCheckup.ProgramUpdateInformation.AvailableUpdateCount : null,
                 AreaCode = area.Code,
                 Title = area.Title,
                 WasBeforeEvaluable = beforeEvaluation.IsEvaluable,
@@ -1232,10 +1230,7 @@ public sealed class CustomerCheckupComparisonService :
             new AreaDefinition(
                 "program-updates",
                 "Programmupdates",
-                snapshot => snapshot.ProgramUpdateInformation
-                        .IsAnalysisPerformed
-                    && snapshot.ProgramUpdateInformation
-                        .IsAnalysisSuccessful
+                snapshot => ProgramUpdateIntermediateScan.IsReliableAnalysis(snapshot.ProgramUpdateInformation)
                         ? AreaEvaluation.Available(
                             "Programmupdate-Analyse erfolgreich")
                         : AreaEvaluation.Unavailable(

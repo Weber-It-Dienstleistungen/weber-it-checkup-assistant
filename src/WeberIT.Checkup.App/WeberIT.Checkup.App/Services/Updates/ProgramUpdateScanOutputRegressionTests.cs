@@ -104,6 +104,32 @@ public static class ProgramUpdateScanOutputRegressionTests
                 errorOutput: "Source unavailable"));
         });
 
+        Run("Fortschrittsanzeige und deutsche Nullmeldung", () =>
+        {
+            RequireZero(Evaluate("█████▒▒  4.2 MB / 5.0 MB\r\n" + GermanEmpty));
+            RequireZero(Evaluate("Es wurde kein anwendbares Upgrade gefunden."));
+            RequireZero(Evaluate(GermanEmpty, errorOutput: EnglishUnknown));
+        });
+        Run("Fehler und Nullmeldung bleiben unklar", () =>
+        {
+            RequireFailure(Evaluate("Quelle fehlt\nNo applicable upgrade found."));
+            RequireFailure(Evaluate("No applicable upgrade found.", errorOutput: "Source unavailable"));
+            Require(Evaluate("").AvailableUpdateCountText != "0", "Keine Null bei Fehlern.");
+        });
+        Run("Einfache Spaltenabstände und WinGet-Pluralformen", () =>
+        {
+            const string table = "Name     Id       Version Verfügbar Quelle\n"
+                + "------------------------------------------\n"
+                + "Test     Test.App 1.0     2.0       winget\n";
+            foreach (var count in new[] { "1 Aktualisierung(en) verfügbar.", "1 upgrade(s) available." })
+            {
+                var info = Evaluate(table + count);
+                Require(info.IsAnalysisSuccessful && info.AvailableUpdateCountText == "1"
+                    && info.AvailableUpdates.Single().PackageId == "Test.App", info.AnalysisDetails);
+            }
+            RequireFailure(Evaluate(table + "2 Aktualisierung(en) verfügbar."));
+        });
+
         return $"Alle {results.Count} WinGet-Ausgabe-Regressionstests erfolgreich."
             + Environment.NewLine + string.Join(Environment.NewLine, results);
     }

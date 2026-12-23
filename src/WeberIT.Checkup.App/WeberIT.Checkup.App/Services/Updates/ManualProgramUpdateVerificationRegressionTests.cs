@@ -57,6 +57,8 @@ public static class ManualProgramUpdateVerificationRegressionTests
             var info = new ProgramUpdateInformation();
             Require(info.EmptyUpdateListText.Contains("Keine auswertbare"));
             info.IsWingetAvailable = true; info.IsAnalysisPerformed = true; info.IsAnalysisSuccessful = true;
+            Require(info.EmptyUpdateListText.Contains("Keine auswertbare") && info.AvailableUpdateCountText != "0");
+            info.AnalysisDate = DateTime.Now;
             Require(info.EmptyUpdateListText.Contains("Keine ausstehenden") && info.WingetAvailabilityText == "Ja");
             info.IsAnalysisSuccessful = false;
             Require(info.EmptyUpdateListText.Contains("Keine auswertbare"));

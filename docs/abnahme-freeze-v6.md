@@ -11,18 +11,27 @@ Entwicklungsumfang: Programmupdates, Hardwaregesundheit und die beiden blockiere
 - Fehlende Messwerte werden nicht als Fehler gewertet und in der Abdeckung ausgewiesen. Bei nicht ausreichend belastbarem Laufwerkszustand gibt es weiterhin keinen Gesamtwert. Änderungen der abgedeckten Laufwerke/Sensoren, Akku- oder Protokollabdeckung verhindern einen direkten V6-Scorevergleich. V2–V5-Bestandsvorgänge behalten ihr bisheriges Bewertungsmodell; alte gespeicherte Berichte werden nicht neu bewertet.
 - Bereinigung: kompletter Inhaltsbereich scrollbar statt zusammengedrückter Kategorieauswahl; Aktionsleiste bleibt außerhalb, Buttons können umbrechen. Abschlussdialog: Terminauswahl untereinander, Kalender-Buttonstil lokal begrenzt, flexible Textspalten und umbruchfähige Aktionsleiste.
 
+## Korrekturen nach dem Praxistest vom 23.12.
+
+- Bei monatlichen Windows-Updates mit eindeutiger KB und Zielbuild prüft die App zusätzlich die installierte Revision (UBR). Voraussetzung sind derselbe Build, eine erreichte Zielrevision und ein vollständig gelesener Verlauf mit erfolgreicher nachfolgender Onlinesuche ohne passenden offenen Eintrag. Der technische Anhang nennt den Nachweis. Das ursprüngliche Fehlerereignis bleibt gespeichert.
+- WinGet erkennt weitere deutsche und englische Ausgabeformen. Bei fehlender belastbarer Analyse steht in der Vorschau und im PDF für den jeweiligen Scan „k. A.“. Die Diagnose im Anhang enthält bei Verfügbarkeit den Rückgabecode. Für eine genauere Analyse die vollständigen lokalen Analysedetails prüfen.
+- Bei fehlenden Laufwerksdaten fragt die App über Windows PowerShell die Zuverlässigkeitszähler der physischen Laufwerke ab. Leere Felder bleiben unbekannt. Die NVMe-Abfrage versucht zusätzlich den Controller. Temperatur und Ladezyklen sind reine Informationen.
+- Bei identischen Kapazitätswerten wird bei einem einzelnen Akku der Windows-Kapazitätsverlauf per powercfg geprüft. Die temporäre XML-Datei wird anschließend gelöscht. Ohne belastbare Referenz bleiben die Rohwerte sichtbar, der Prozentwert entfällt und die Bewertung hat eingeschränkte Datenqualität.
+- Der separate Dialog „Nächsten Checkup-Termin auswählen“ ist vergrößerbar und scrollbar. Bei kleiner Fensterhöhe „12 Monate nach Kontrollscan“, ungültiges Datum, Fehlermeldung, Übernehmen und Abbrechen prüfen.
+
 ## Gebündelter Windows-Praxistest
 
-App schließen, in GitHub Desktop main beziehen. Normale PowerShell im Repository:
+App schließen und main in GitHub Desktop aktualisieren. Im Repository zuerst den Debug-Testrunner ausführen.
 
 ~~~powershell
 dotnet run --project ".\src\WeberIT.Checkup.App\WeberIT.Checkup.SandboxTestRunner\WeberIT.Checkup.SandboxTestRunner.csproj" --configuration Debug
-if ($LASTEXITCODE -ne 0) { throw "Sandbox-Test fehlgeschlagen" }
-dotnet build ".\src\WeberIT.Checkup.App\WeberIT.Checkup.App\WeberIT.Checkup.App.csproj" --configuration Release
-if ($LASTEXITCODE -ne 0) { throw "Release-Build fehlgeschlagen" }
 ~~~
 
-Mit einer separaten Testdatenbank arbeiten bzw. vorhandene Kundendaten vorher sichern. Siehe Kopierverfahren in [abnahme-v5.md](abnahme-v5.md), Schritte 2–4 (neue Scans sind nun V6).
+Nach erfolgreichem Test die Release-App in einer administrativen PowerShell starten.
+
+~~~powershell
+dotnet run --project ".\src\WeberIT.Checkup.App\WeberIT.Checkup.App\WeberIT.Checkup.App.csproj" --configuration Release
+~~~
 
 1. Frischen V6-Checkup anlegen und Hardwarewert prüfen: gesunde Hardware ohne Kapazitäts-/Altersabzug; bereitgestellte SMART-, NVMe-, Akku- und Ereignisdaten mit Bewertung/Abdeckung vergleichen. Fehlende Sensorwerte nicht künstlich erzeugen.
 2. Programmupdates: sofern Terminal weiterhin angeboten wird, erst Zwischenprüfung ausführen, nicht nochmals installieren. Analysedetails zur registrierten Version prüfen. Bei Ziel oder höher darf das Paket nicht mehr offen sein; sonst bleibt es offen. Wenn kein Paket mehr offen ist, muss der Aufgabenstatus automatisch abgeschlossen sein; nach Wiederöffnung der App ebenfalls. Ein noch offenes oder ungeklärtes Paket darf nicht als erledigt gelten.
@@ -33,4 +42,6 @@ Abweichungen gesammelt als Soll/Ist mit ggf. anonymisiertem Screenshot melden. W
 
 ## Technische Prüfung
 
-.NET SDK 10.0.101, Linux mit Windows-Targeting: Debug und Release erfolgreich (Debug: vier bekannte CS8602-Warnstellen, je zweimal ausgegeben; Release: keine Warnungen). 291 automatisierte Prüfungen in 22 Suiten direkt aus der Debug-Assembly erfolgreich, einschließlich 33 Hardware-/Vergleichs- und 16 Versionsnachweistests. Die zusätzliche WPF-PDF-Suite kann unter Linux wegen fehlender PresentationCore-Schrift-/Renderingumgebung nicht vollständig ausgeführt werden. Der vollständige Windows-Sandboxrunner, tatsächliche Terminal-Registrierung, echte Sensordaten, WPF-Bedienung sowie PDF-Rendering bleiben Teil deiner Windows-Abnahme. Kein Freeze vor der praktischen Bestätigung.
+.NET SDK 10.0.101 unter Linux mit Windows-Targeting. Debug und Release wurden erfolgreich gebaut. Im Debug-Build bleiben vier bekannte CS8602-Warnstellen, die jeweils zweimal ausgegeben werden. Release ist warnungsfrei. 333 Prüfungen in 24 Suiten wurden direkt aus der Debug-Assembly erfolgreich ausgeführt.
+
+Sieben weitere Suiten benötigen Windows für Dateisystemtests. Der PDF-Renderingtest benötigt die WPF-Komponente PresentationCore. Vollständigen SandboxTestRunner, Windows-Sensordaten, Updateergebnisse, Dialogbedienung und PDF unter Windows prüfen. Freeze erst nach der praktischen Abnahme.

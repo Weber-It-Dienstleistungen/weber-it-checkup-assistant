@@ -28,15 +28,10 @@ public class ProgramUpdateInformationProvider :
             @"\x1B(?:[@-Z\\-_]|\[[0-?]*[ -/]*[@-~])",
             RegexOptions.Compiled);
 
-    // WinGet richtet die Tabellenspalten normalerweise
-    // durch mindestens zwei Leerzeichen aus.
-    //
-    // Anders als \S+ behandelt dieser Ausdruck
-    // auch mehrteilige Spaltennamen als eine Spalte.
-    private static readonly Regex HeaderColumnRegex =
-        new(
-            @"\S(?:.*?\S)?(?=\s{2,}|$)",
-            RegexOptions.Compiled);
+    // Auch ein einzelnes Leerzeichen trennt Spalten. Mehrteilige Namen bleiben zusammen.
+    private static readonly Regex HeaderColumnRegex = new(
+        @"Available Version\b|Verfügbare Version\b|\S+",
+        RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     // Unterstützt sowohl:
     //
@@ -48,7 +43,7 @@ public class ProgramUpdateInformationProvider :
     private static readonly Regex ReportedUpdateCountRegex =
         new(
             @"^\s*(?<count>\d+)\s+"
-            + @"(?:(?:Aktualisierung(?:en)?|Upgrades?|Updates?)"
+            + @"(?:(?:Aktualisierung(?:en|\(en\))?|(?:Upgrade|Update)(?:s|\(s\))?)"
             + @"\s+(?:verfügbar|available)"
             + @"|packages?\s+have\s+"
             + @"(?:upgrades?|updates?)\s+available)\b",
@@ -258,8 +253,9 @@ public class ProgramUpdateInformationProvider :
                 analysisResult,
                 parseResult);
 
-        if (analysisResult.ExitCode != 0
-            && !isConfirmedNoApplicableUpdateResult)
+        if ((analysisResult.ExitCode != 0 && !isConfirmedNoApplicableUpdateResult)
+            || (parseResult.Updates.Count == 0 && (!string.IsNullOrWhiteSpace(analysisResult.ErrorMessage)
+                || !OnlyNotices(analysisResult.StandardError))))
         {
             information.IsAnalysisSuccessful = false;
 
@@ -384,22 +380,38 @@ public class ProgramUpdateInformationProvider :
     {
         if (!result.WasStarted || result.TimedOut || result.ExitCode != 0
             || !string.IsNullOrWhiteSpace(result.ErrorMessage)
-            || !string.IsNullOrWhiteSpace(CleanOutput(result.StandardError)))
+            || !OnlyNotices(result.StandardError))
             return false;
 
+        return CheckMessages(result.StandardOutput, installedPackageMessage: true);
+    }
+
+    private static bool OnlyNotices(string text) => CheckMessages(text, noticesOnly: true);
+
+    private static bool CheckMessages(string output, bool installedPackageMessage = false, bool noticesOnly = false)
+    {
         var emptyMessageCount = 0;
         var unknownNoticeCount = 0;
 
-        foreach (var rawLine in CleanOutput(result.StandardOutput).Split('\n'))
+        foreach (var rawLine in CleanOutput(output).Split('\n'))
         {
             var line = rawLine.Trim();
-            if (line.Length == 0 || line is "-" or "/" or "\\" or "|")
+            if (IsProgressLine(line) || Regex.IsMatch(line,
+                @"^[█▒░▓ ]+\s*(?:\d{1,3}%|[\d.,]+\s*[KMGT]?B\s*/\s*[\d.,]+\s*[KMGT]?B)$"))
                 continue;
 
-            if (line.Equals("Es wurde kein installiertes Paket gefunden, das den Eingabekriterien entspricht.",
-                    StringComparison.OrdinalIgnoreCase)
-                || line.Equals("No installed package found matching input criteria.",
-                    StringComparison.OrdinalIgnoreCase))
+            var message = line.TrimEnd('.').ToLowerInvariant();
+            if (!noticesOnly && (installedPackageMessage
+                ? message is "es wurde kein installiertes paket gefunden, das den eingabekriterien entspricht"
+                    or "no installed package found matching input criteria"
+                : message is "keine anwendbare aktualisierung gefunden" or "keine aktualisierungen verfügbar"
+                    or "keine verfügbaren aktualisierungen gefunden" or "keine aktualisierung verfügbar"
+                    or "es wurde kein anwendbares upgrade gefunden" or "kein anwendbares upgrade gefunden"
+                    or "es wurde keine anwendbare aktualisierung gefunden"
+                    or "es wurde kein verfügbares upgrade gefunden" or "kein verfügbares upgrade gefunden"
+                    or "es wurde keine verfügbare aktualisierung gefunden"
+                    or "no applicable upgrade found" or "no upgrades available"
+                    or "no available upgrade found" or "no available upgrades"))
             {
                 emptyMessageCount++;
                 continue;
@@ -422,7 +434,7 @@ public class ProgramUpdateInformationProvider :
             return false;
         }
 
-        return emptyMessageCount == 1 && unknownNoticeCount <= 1;
+        return emptyMessageCount == (noticesOnly ? 0 : 1) && unknownNoticeCount <= 1;
     }
 
 #if DEBUG
@@ -1161,37 +1173,7 @@ public class ProgramUpdateInformationProvider :
             : null;
     }
 
-    private static bool ContainsNoUpdatesMessage(
-        string output)
-    {
-        var normalized =
-            output.ToLowerInvariant().Trim();
-
-        return normalized.Contains(
-                   "keine anwendbare aktualisierung gefunden",
-                   StringComparison.Ordinal)
-               || normalized.Contains(
-                   "keine aktualisierungen verfügbar",
-                   StringComparison.Ordinal)
-               || normalized.Contains(
-                   "keine verfügbaren aktualisierungen gefunden",
-                   StringComparison.Ordinal)
-               || normalized.Contains(
-                   "keine aktualisierung verfügbar",
-                   StringComparison.Ordinal)
-               || normalized.Contains(
-                   "no applicable upgrade found",
-                   StringComparison.Ordinal)
-               || normalized.Contains(
-                   "no upgrades available",
-                   StringComparison.Ordinal)
-               || normalized.Contains(
-                   "no available upgrade found",
-                   StringComparison.Ordinal)
-               || normalized.Contains(
-                   "no available upgrades",
-                   StringComparison.Ordinal);
-    }
+    private static bool ContainsNoUpdatesMessage(string output) => CheckMessages(output);
 
     private static bool IsProgressLine(string line)
     {

@@ -26,6 +26,7 @@ internal static class HardwareHealthReader
                     });
             }
         }
+        BatteryCapacityCheck.Verify(health.Batteries);
         try
         {
             const string filter = "*[System[(Level=1 or Level=2 or Level=3) and TimeCreated[timediff(@SystemTime) <= 2592000000] and "

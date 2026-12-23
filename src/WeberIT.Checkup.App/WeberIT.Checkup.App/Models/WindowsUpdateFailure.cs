@@ -6,6 +6,7 @@ public class WindowsUpdateFailure
     public int? RevisionNumber { get; set; }
     public Guid? ResolvedByUpdateId { get; set; }
     public DateTime? ResolvedAt { get; set; }
+    public string? ResolutionEvidence { get; set; }
 
     public string Title { get; set; } =
         string.Empty;

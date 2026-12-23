@@ -154,6 +154,44 @@ public static class HealthRegressionTests
         Test("NVMe-Zuverlässigkeitswarnung begrenzt Score", Assess().HardwareCondition.Score <= 30);
         drive.IsVirtual = true;
         Test("Virtuelles Laufwerk ausgeschlossen", !Assess().Findings.Any(f => f.Code.StartsWith("hardware.storage.sensor-")));
+        var ssd = new PhysicalDriveInformation { DiskNumber = 0, SerialNumber = "X", Health = new(), MediaType = StorageMediaType.Ssd };
+        const string counters = """[{"Number":0,"Serial":"X","Temperature":60,"Wear":0,"Hours":null,"Reads":null}]""";
+        DriveHealthReader.MergeCounters([ssd], counters.Replace("X", "Y"));
+        Test("Abweichende Seriennummer verworfen", ssd.Health.Source is null);
+        DriveHealthReader.MergeCounters([ssd, new() { DiskNumber = 0 }], counters);
+        Test("Mehrdeutige Zuordnung verworfen", ssd.Health.Source is null);
+        DriveHealthReader.MergeCounters([ssd], "[null,{}]");
+        DriveHealthReader.MergeCounters([ssd], "ungültig");
+        DriveHealthReader.MergeCounters([ssd], """[{"Number":0,"Temperature":0,"Wear":255}]""");
+        Test("Leere oder unbrauchbare Quelle", ssd.Health.Source is null);
+        DriveHealthReader.MergeCounters([ssd], counters);
+        Test("Null Prozent Verschleiß und unbekannte Zähler", ssd.Health.TemperatureC == 60
+            && ssd.Health.WearPercent == 0 && ssd.Health.PowerOnHours is null && ssd.Health.ReadErrors is null
+            && ssd.Health.Source?.Contains("PowerShell") == true);
+        DriveHealthReader.MergeCounters([ssd], """[{"Number":0,"Temperature":70,"Wear":5,"Hours":71000}]""");
+        Test("Nur Lücken ergänzen", ssd.Health.TemperatureC == 60 && ssd.Health.WearPercent == 0 && ssd.Health.PowerOnHours == 71000);
+        var battery = new BatteryHealth { Design = 33106, Full = 33106, Cycles = 106 };
+        Hardware.BatteryCapacityCheck.Verify([battery, new BatteryHealth { Design = 25000, Full = 24000 }]);
+        Test("Identische Werte ohne Verlauf", battery.CapacityPercent is null && battery.Summary.Contains("106"));
+        const string report = """
+            <BatteryReport xmlns="urn:test"><Batteries><Battery><DesignCapacity>33106</DesignCapacity>
+            <FullChargeCapacity>33106</FullChargeCapacity></Battery></Batteries>
+            <CapacityHistory><Entry DesignCapacity="34911" FullChargeCapacity="34911"/>
+            <Entry DesignCapacity="33106" FullChargeCapacity="33106"/></CapacityHistory></BatteryReport>
+            """;
+        Hardware.BatteryCapacityCheck.CheckHistory(battery, System.Xml.Linq.XDocument.Parse(report));
+        Test("Mitwandernde Nennkapazität", battery.CapacityPercent is null && battery.Summary.Contains("Veränderliche"));
+        health.Batteries.Add(battery);
+        Test("Einschränkung bleibt gespeichert", CheckupSnapshot.Capture(scan).HardwareInformation.Health!.Batteries
+            .Single().CapacityPercent is null);
+        health.Batteries.Clear();
+        Hardware.BatteryCapacityCheck.CheckHistory(battery, System.Xml.Linq.XDocument.Parse(
+            report.Replace("34911\" FullChargeCapacity=\"34911", "33106\" FullChargeCapacity=\"32000")));
+        Test("Stabile Nennkapazität mit abweichender Vollladung", battery.CapacityPercent == 100);
+        var partial = new CustomerCheckupAreaComparison { AreaCode = "program-updates", IsAfterEvaluable = true, AfterPackageCount = 0 };
+        Test("Fehlender Erstscan ist kein Nullbefund", CustomerCheckupReportWording.AreaPackageCount(partial, true) == "k. A."
+            && CustomerCheckupReportWording.AreaPackageCount(partial, false) == CustomerCheckupReportWording.PackageCount(0));
+
         return $"Alle {passed.Count} Gesundheits- und Vergleichstests bestanden." + Environment.NewLine
             + string.Join(Environment.NewLine, passed);
     }

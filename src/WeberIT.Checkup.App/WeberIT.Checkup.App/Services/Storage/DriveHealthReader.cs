@@ -18,17 +18,13 @@ internal static class DriveHealthReader
             var matches = disks.Where(d => d.DiskNumber == number && !d.IsVirtual).ToList();
             if (matches.Count != 1) return;
             var disk = matches[0];
-            var health = disk.Health!;
+
             ulong? Get(string name) => ulong.TryParse(row.Properties.Cast<PropertyData>()
                 .FirstOrDefault(p => p.Name.Equals(name, StringComparison.OrdinalIgnoreCase))?.Value?.ToString(),
                 out var value) && value != ulong.MaxValue ? value : null;
-            if (Get("Temperature") is > 0 and < 200 and ulong temp) health.TemperatureC = (int)temp;
-            if (disk.MediaType == StorageMediaType.Ssd && Get("Wear") is <= 100 and ulong wear)
-                health.WearPercent = (int)wear;
-            if (Get("PowerOnHours") is < ushort.MaxValue and ulong hours) health.PowerOnHours = hours;
-            health.ReadErrors = Get("ReadErrorsUncorrected");
-            health.WriteErrors = Get("WriteErrorsUncorrected");
-            AddSource(health, "Windows Storage");
+            Apply(disk, new Counters(number, null, false, Get("Temperature"), Get("Wear"),
+                Get("PowerOnHours"), Get("ReadErrorsUncorrected"), Get("WriteErrorsUncorrected")),
+                "Windows Storage");
         });
 
         PhysicalDriveInformation? Match(ManagementObject row)
@@ -64,6 +60,76 @@ internal static class DriveHealthReader
                 continue;
             ReadNvme(disk.DeviceId, disk.Health!);
         }
+
+        if (disks.Any(d => !d.IsVirtual && d.DiskNumber >= 0 && d.Health is { } h
+            && (h.TemperatureC is null || h.PowerOnHours is null || h.ReadErrors is null
+                || h.WriteErrors is null || (d.MediaType != StorageMediaType.Hdd && h.WearPercent is null)))
+            && HealthProbe.Run(@"WindowsPowerShell\v1.0\powershell.exe", "-NoProfile", "-NonInteractive",
+                "-Command", CounterQuery) is string json)
+            MergeCounters(disks, json);
+    }
+
+    private const string CounterQuery = """
+        $ErrorActionPreference = 'Stop'
+        [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
+        $rows = @(Get-PhysicalDisk | ForEach-Object {
+            $disk = $_
+            if ($disk.DeviceId -match '^[0-9]+$') {
+                try {
+                    $disk | Get-StorageReliabilityCounter | ForEach-Object {
+                        [pscustomobject]@{
+                            Number = [int]$disk.DeviceId
+                            Serial = [string]$disk.SerialNumber
+                            Ssd = ($disk.MediaType -eq 'SSD' -or $disk.BusType -eq 'NVMe')
+                            Temperature = $_.Temperature
+                            Wear = $_.Wear
+                            Hours = $_.PowerOnHours
+                            Reads = $_.ReadErrorsUncorrected
+                            Writes = $_.WriteErrorsUncorrected
+                        }
+                    }
+                } catch { }
+            }
+        })
+        ConvertTo-Json -InputObject $rows -Compress
+        """;
+
+    private sealed record Counters(int? Number, string? Serial, bool Ssd, ulong? Temperature,
+        ulong? Wear, ulong? Hours, ulong? Reads, ulong? Writes);
+
+    internal static void MergeCounters(List<PhysicalDriveInformation> disks, string json)
+    {
+        List<Counters?>? rows;
+        try { rows = System.Text.Json.JsonSerializer.Deserialize<List<Counters?>>(json); }
+        catch (System.Text.Json.JsonException) { return; }
+        if (rows is null) return;
+        foreach (var group in rows.OfType<Counters>().Where(c => c.Number is >= 0).GroupBy(c => c.Number))
+        {
+            if (group.Count() != 1) continue;
+            var row = group.First();
+            var matches = disks.Where(d => !d.IsVirtual && d.DiskNumber == row.Number).ToList();
+            if (matches.Count != 1) continue;
+            var disk = matches[0];
+            if (!string.IsNullOrWhiteSpace(row.Serial) && !string.IsNullOrWhiteSpace(disk.SerialNumber)
+                && !row.Serial.Trim().Equals(disk.SerialNumber.Trim(), StringComparison.OrdinalIgnoreCase))
+                continue;
+            Apply(disk, row, "Windows Storage (PowerShell)");
+        }
+    }
+
+    private static void Apply(PhysicalDriveInformation disk, Counters row, string source)
+    {
+        if (disk.Health is not { } h) return;
+        var before = (h.TemperatureC, h.WearPercent, h.PowerOnHours, h.ReadErrors, h.WriteErrors);
+        if (row.Temperature is > 0 and < 200 and ulong temp) h.TemperatureC ??= (int)temp;
+        if ((disk.MediaType == StorageMediaType.Ssd || disk.BusType == StorageBusType.Nvme
+            || (row.Ssd && disk.MediaType is StorageMediaType.Unknown or StorageMediaType.Unspecified)) && row.Wear is <= 100 and ulong wear)
+            h.WearPercent ??= (int)wear;
+        if (row.Hours is < uint.MaxValue and not ushort.MaxValue) h.PowerOnHours ??= row.Hours;
+        if (row.Reads is < ulong.MaxValue) h.ReadErrors ??= row.Reads;
+        if (row.Writes is < ulong.MaxValue) h.WriteErrors ??= row.Writes;
+        if (before != (h.TemperatureC, h.WearPercent, h.PowerOnHours, h.ReadErrors, h.WriteErrors))
+            AddSource(h, source);
     }
 
     private static void Query(string scope, string type, Action<ManagementObject> read)
@@ -115,16 +181,21 @@ internal static class DriveHealthReader
         // STORAGE_PROPERTY_QUERY + STORAGE_PROTOCOL_SPECIFIC_DATA + SMART/Health Log (02h).
         var request = new byte[8 + 40 + 512];
         void Put(int index, int value) => BinaryPrimitives.WriteInt32LittleEndian(request.AsSpan(index), value);
-        Put(0, 50); // StorageDeviceProtocolSpecificProperty
         Put(8, 3);  // ProtocolTypeNvme
         Put(12, 2); // NVMeDataTypeLogPage
         Put(16, 2);
         Put(24, 40);
         Put(28, 512);
-        var response = new byte[request.Length];
-        if (DeviceIoControl(handle, 0x002D1400, request, request.Length, response, response.Length,
-            out var bytes, IntPtr.Zero) && bytes >= 48 && bytes <= response.Length)
-            DecodeNvme(response.AsSpan(0, bytes), health);
+        // Geräteabfrage, dann Controller-Abfrage bei fehlendem Health-Log.
+        foreach (var property in new[] { 50, 49 })
+        {
+            Put(0, property);
+            var response = new byte[request.Length];
+            if (DeviceIoControl(handle, 0x002D1400, request, request.Length, response, response.Length,
+                out var bytes, IntPtr.Zero) && bytes >= 48 && bytes <= response.Length)
+                DecodeNvme(response.AsSpan(0, bytes), health);
+            if (health.CriticalWarning.HasValue) break;
+        }
     }
 
     internal static void DecodeNvme(ReadOnlySpan<byte> response, DriveHealth health)

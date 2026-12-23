@@ -43,10 +43,7 @@ public class ProgramUpdateInformationScanner :
          * vom Status weiterhin übergeben. Dadurch
          * bleiben Fehlerursachen dokumentierbar.
          */
-        var isAnalysisReliable =
-            programUpdateInformation.IsWingetAvailable == true
-            && programUpdateInformation.IsAnalysisPerformed
-            && programUpdateInformation.IsAnalysisSuccessful;
+        var isAnalysisReliable = ProgramUpdateIntermediateScan.IsReliableAnalysis(programUpdateInformation);
 
         return new ScanResult<ProgramUpdateInformation>
         {

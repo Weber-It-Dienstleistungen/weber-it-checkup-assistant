@@ -63,6 +63,13 @@ public static class CustomerCheckupReportWording
         };
     }
 
+    public static string? AreaPackageCount(CustomerCheckupAreaComparison area, bool before)
+    {
+        if (area.AreaCode != "program-updates") return null;
+        if (!(before ? area.WasBeforeEvaluable : area.IsAfterEvaluable)) return "k. A.";
+        return PackageCount(before ? area.BeforePackageCount : area.AfterPackageCount) ?? "k. A.";
+    }
+
     public static string TechnicalStatus(CustomerCheckupAreaComparison area)
     {
         if (area.Status == CustomerCheckupAreaComparisonStatus.UnchangedNeedsAttention

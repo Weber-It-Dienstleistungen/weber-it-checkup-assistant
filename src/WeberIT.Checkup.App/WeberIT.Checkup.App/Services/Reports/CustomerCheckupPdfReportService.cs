@@ -227,6 +227,8 @@ public sealed class CustomerCheckupPdfReportService :
                     if (battery.CapacityPercent is double p)
                         customerSection.AddParagraph($"Akku: Vollladung entspricht {p:F1} % der Auslegungskapazität.")
                             .Format.KeepWithNext = true;
+                    else if (battery.CapacityLimitation is not null)
+                        customerSection.AddParagraph("Akku: Die gemeldeten Kapazitätswerte erlauben keine zuverlässige Verschleißangabe.");
         }
 
         AddPositiveFindings(
@@ -289,6 +291,34 @@ public sealed class CustomerCheckupPdfReportService :
                 }
             }
         }
+        void Diagnostics(CheckupSnapshot? snapshot, string label)
+        {
+            if (snapshot is null) return;
+            var programs = snapshot.ProgramUpdateInformation;
+            if (!ProgramUpdateIntermediateScan.IsReliableAnalysis(programs))
+            {
+                var reason = programs switch
+                {
+                    { IsWingetAvailable: false } => "WinGet nicht verfügbar",
+                    { IsWingetAvailable: null } => "Verfügbarkeit ungeklärt",
+                    { IsAnalysisPerformed: false } => "Abfrage nicht ausgeführt",
+                    { IsResultTruncated: true } => "Liste gekürzt",
+                    _ when programs.AnalysisDetails.Contains("Zeitlimit") || programs.AnalysisDetails.Contains("zwei Minuten")
+                        => "Zeitlimit erreicht",
+                    _ when programs.AnalysisDetails.Contains("Programmliste") || programs.AnalysisDetails.Contains("Gesamtzahl")
+                        => "Ausgabe nicht vollständig auswertbar",
+                    _ => "Abfrage ohne belastbares Ergebnis"
+                };
+                var code = Regex.Match(programs.AnalysisDetails, @"WinGet-Rückgabecode: -?\d+ \((0x[0-9A-F]{8})\)");
+                appendixSection.AddParagraph($"{label} · Programmupdates: {reason}"
+                    + (code.Success ? $" ({code.Groups[1].Value})" : "") + ".").Format.Font.Size = Unit.FromPoint(9);
+            }
+            foreach (var failure in snapshot.WindowsUpdateInformation.ResolvedHistoryFailures)
+                if (failure.ResolutionEvidence is string evidence)
+                    appendixSection.AddParagraph($"{label} · Windows: {evidence}").Format.Font.Size = Unit.FromPoint(9);
+        }
+        Diagnostics(visit.BeforeCheckup, "Erstscan");
+        Diagnostics(visit.AfterCheckup, "Kontrollscan");
         AddComparisonNotes(appendixSection, comparison);
         AddReportNotice(appendixSection);
 
@@ -1101,9 +1131,9 @@ public sealed class CustomerCheckupPdfReportService :
             var row = AddDataRow(
                 table,
                 SafeText(area.Title),
-                CustomerCheckupReportWording.PackageCount(area.BeforePackageCount)
+                CustomerCheckupReportWording.AreaPackageCount(area, before: true)
                     ?? FormatFindingCount(area.BeforeActionableFindingCount),
-                CustomerCheckupReportWording.PackageCount(area.AfterPackageCount)
+                CustomerCheckupReportWording.AreaPackageCount(area, before: false)
                     ?? FormatFindingCount(area.AfterActionableFindingCount),
                 CustomerCheckupReportWording.TechnicalStatus(area),
                 GetAreaEvaluationText(area));

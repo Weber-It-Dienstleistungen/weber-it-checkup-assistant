@@ -11,8 +11,11 @@ public class ProgramUpdateInformation
     };
 
     [System.Text.Json.Serialization.JsonIgnore]
-    public string EmptyUpdateListText => IsWingetAvailable == true && IsAnalysisPerformed
-        && IsAnalysisSuccessful && AvailableUpdateCount == 0 && !IsResultTruncated
+    public string AvailableUpdateCountText => ProgramUpdateIntermediateScan.IsReliableAnalysis(this)
+        ? AvailableUpdateCount.ToString() : "Nicht ermittelbar";
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string EmptyUpdateListText => ProgramUpdateIntermediateScan.IsReliableAnalysis(this) && AvailableUpdateCount == 0
         ? "Keine ausstehenden Programmaktualisierungen erkannt."
         : "Keine auswertbare Programmliste verfügbar.";
 

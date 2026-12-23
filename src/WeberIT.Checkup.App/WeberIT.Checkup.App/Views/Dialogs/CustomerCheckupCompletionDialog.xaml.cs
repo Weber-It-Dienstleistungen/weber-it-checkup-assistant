@@ -526,11 +526,11 @@ public partial class CustomerCheckupCompletionDialog :
                             area.Title,
 
                         BeforeFindingText =
-                            CustomerCheckupReportWording.PackageCount(area.BeforePackageCount)
+                            CustomerCheckupReportWording.AreaPackageCount(area, before: true)
                             ?? BuildFindingCountText(area.BeforeActionableFindingCount),
 
                         AfterFindingText =
-                            CustomerCheckupReportWording.PackageCount(area.AfterPackageCount)
+                            CustomerCheckupReportWording.AreaPackageCount(area, before: false)
                             ?? BuildFindingCountText(area.AfterActionableFindingCount),
 
                         EvaluationText =
@@ -1202,23 +1202,16 @@ internal sealed class CustomerCheckupDateInputDialog :
         Title =
             "Nächsten Checkup-Termin auswählen";
 
-        Width =
-            520;
-
-        Height =
-            330;
-
-        MinWidth =
-            520;
-
-        MinHeight =
-            330;
+        Width = 540;
+        Height = 440;
+        MinWidth = 340;
+        MinHeight = 250;
 
         WindowStartupLocation =
             WindowStartupLocation.CenterOwner;
 
         ResizeMode =
-            ResizeMode.NoResize;
+            ResizeMode.CanResize;
 
         ShowInTaskbar =
             false;
@@ -1299,13 +1292,6 @@ internal sealed class CustomerCheckupDateInputDialog :
             new RowDefinition
             {
                 Height =
-                    GridLength.Auto
-            });
-
-        rootGrid.RowDefinitions.Add(
-            new RowDefinition
-            {
-                Height =
                     new GridLength(
                         1,
                         GridUnitType.Star)
@@ -1351,8 +1337,8 @@ internal sealed class CustomerCheckupDateInputDialog :
                 Text =
                     "Nächsten Checkup-Termin auswählen",
 
-                FontSize =
-                    20,
+                TextWrapping = TextWrapping.Wrap,
+                FontSize = 20,
 
                 FontWeight =
                     FontWeights.SemiBold,
@@ -1384,12 +1370,14 @@ internal sealed class CustomerCheckupDateInputDialog :
         headerBorder.Child =
             headerPanel;
 
-        Grid.SetRow(
-            headerBorder,
-            0);
-
-        rootGrid.Children.Add(
-            headerBorder);
+        var body = new StackPanel();
+        body.Children.Add(headerBorder);
+        rootGrid.Children.Add(new ScrollViewer
+        {
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            Content = body
+        });
 
         var contentPanel =
             new StackPanel
@@ -1483,32 +1471,7 @@ internal sealed class CustomerCheckupDateInputDialog :
         contentPanel.Children.Add(
             _dateTextBox);
 
-        var helperGrid =
-            new Grid
-            {
-                Margin =
-                    new Thickness(
-                        0,
-                        8,
-                        0,
-                        0)
-            };
-
-        helperGrid.ColumnDefinitions.Add(
-            new ColumnDefinition
-            {
-                Width =
-                    new GridLength(
-                        1,
-                        GridUnitType.Star)
-            });
-
-        helperGrid.ColumnDefinitions.Add(
-            new ColumnDefinition
-            {
-                Width =
-                    GridLength.Auto
-            });
+        var helperGrid = new StackPanel { Margin = new Thickness(0, 8, 0, 0) };
 
         helperGrid.Children.Add(
             new TextBlock
@@ -1535,19 +1498,8 @@ internal sealed class CustomerCheckupDateInputDialog :
                 borderBrush,
                 accentBrush);
 
-        quickDateButton.Margin =
-            new Thickness(
-                12,
-                0,
-                0,
-                0);
-
-        quickDateButton.Click +=
-            QuickDateButton_OnClick;
-
-        Grid.SetColumn(
-            quickDateButton,
-            1);
+        quickDateButton.Margin = new Thickness(0, 8, 0, 0);
+        quickDateButton.Click += QuickDateButton_OnClick;
 
         helperGrid.Children.Add(
             quickDateButton);
@@ -1578,12 +1530,7 @@ internal sealed class CustomerCheckupDateInputDialog :
         contentPanel.Children.Add(
             _validationTextBlock);
 
-        Grid.SetRow(
-            contentPanel,
-            1);
-
-        rootGrid.Children.Add(
-            contentPanel);
+        body.Children.Add(contentPanel);
 
         var footerBorder =
             new Border
@@ -1610,7 +1557,7 @@ internal sealed class CustomerCheckupDateInputDialog :
             };
 
         var footerPanel =
-            new StackPanel
+            new WrapPanel
             {
                 Orientation =
                     Orientation.Horizontal,
@@ -1673,7 +1620,7 @@ internal sealed class CustomerCheckupDateInputDialog :
 
         Grid.SetRow(
             footerBorder,
-            2);
+            1);
 
         rootGrid.Children.Add(
             footerBorder);
@@ -1814,6 +1761,8 @@ internal sealed class CustomerCheckupDateInputDialog :
         _validationTextBlock.Visibility =
             Visibility.Visible;
 
+        Dispatcher.InvokeAsync(() => _validationTextBlock.BringIntoView(),
+            System.Windows.Threading.DispatcherPriority.Loaded);
         _dateTextBox.Focus();
 
         _dateTextBox.SelectAll();

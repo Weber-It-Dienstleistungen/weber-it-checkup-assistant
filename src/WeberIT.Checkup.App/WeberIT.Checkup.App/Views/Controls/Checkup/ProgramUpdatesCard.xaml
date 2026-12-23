@@ -36,7 +36,7 @@
                         <TextBlock
                             FontWeight="SemiBold"
                             Foreground="{StaticResource TextPrimaryBrush}"
-                            Text="{Binding AvailableUpdateCount}" />
+                            Text="{Binding AvailableUpdateCountText}" TextWrapping="Wrap" />
 
                     </StackPanel>
 

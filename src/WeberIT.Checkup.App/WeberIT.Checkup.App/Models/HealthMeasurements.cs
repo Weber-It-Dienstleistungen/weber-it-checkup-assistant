@@ -40,12 +40,14 @@ public sealed class BatteryHealth
     public uint? Design { get; set; }
     public uint? Full { get; set; }
     public uint? Cycles { get; set; }
-    [JsonIgnore] public double? CapacityPercent => Design is > 0 && Full is > 0
+    public string? CapacityLimitation { get; set; }
+    [JsonIgnore] public double? CapacityPercent => CapacityLimitation is null && Design is > 0 && Full is > 0
         ? 100d * Full.Value / Design.Value : null;
     [JsonIgnore] public string Summary =>
         $"Auslegung / Vollladung (Treiberwerte): {Design?.ToString() ?? "k. A."} / {Full?.ToString() ?? "k. A."}"
         + $" · Kapazität: {(CapacityPercent is double p ? $"{p:F1} %" : "k. A.")}"
-        + $" · Ladezyklen: {Cycles?.ToString() ?? "k. A."}";
+        + $" · Ladezyklen (gemeldet): {Cycles?.ToString() ?? "k. A."}"
+        + (CapacityLimitation is null ? "" : $" · {CapacityLimitation}");
 }
 
 public sealed class HardwareEventGroup

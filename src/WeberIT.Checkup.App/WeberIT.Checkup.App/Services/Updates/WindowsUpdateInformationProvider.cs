@@ -50,6 +50,20 @@ public class WindowsUpdateInformationProvider :
         information.HistoryReadSuccessfully = false;
         ReadUpdateHistory(information);
         ReadOnlineUpdates(information);
+        if (information.RecentFailures.Count > 0)
+        {
+            try
+            {
+                using var key = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(
+                    @"SOFTWARE\Microsoft\Windows NT\CurrentVersion");
+                if (int.TryParse(key?.GetValue("CurrentBuildNumber")?.ToString(), out var build)
+                    && key?.GetValue("UBR") is int revision)
+                    WindowsUpdateHistory.ApplyInstalledBuild(information, build, revision);
+            }
+            catch (Exception ex) when (ex is UnauthorizedAccessException or System.IO.IOException
+                or System.Security.SecurityException) { /* Ohne Revisionsnachweis bleibt der Fehler sichtbar. */ }
+            information.RecentFailures = information.RecentFailures.Take(5).ToList();
+        }
 
         return information;
     }

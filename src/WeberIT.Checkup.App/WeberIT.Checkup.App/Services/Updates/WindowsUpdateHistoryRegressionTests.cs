@@ -53,6 +53,32 @@ public static class WindowsUpdateHistoryRegressionTests
             .Any(f => f.Code == "system.windows-update.no-recent-failures"))
             throw new InvalidOperationException("Fehlender Verlauf als fehlerfrei dargestellt.");
         results.Add("OK: Keine Entwarnung bei fehlendem Verlauf");
+        void BuildTest(string description, int build, int revision, bool resolved,
+            bool pending = false, bool online = true, string kind = "Sicherheitsupdate")
+        {
+            var failure = new WindowsUpdateFailure
+            {
+                Date = at, UpdateId = id, Title = $"2026-12 {kind} (KB5135566) (26300.10248)"
+            };
+            var info = new WindowsUpdateInformation
+            {
+                HistoryReadSuccessfully = true, IsUpdateSearchPerformed = true, IsUpdateSearchSuccessful = online,
+                UpdateSearchDate = at.AddHours(1), RecentFailures = [failure],
+                PendingUpdates = pending ? [new() { KbArticleIds = ["5135566"] }] : []
+            };
+            WindowsUpdateHistory.ApplyInstalledBuild(info, build, revision);
+            if (info.RecentFailures.Contains(failure) == resolved || info.ResolvedHistoryFailures.Contains(failure) != resolved
+                || (failure.ResolutionEvidence != null) != resolved || failure.ResolvedAt.HasValue)
+                throw new InvalidOperationException(description);
+            results.Add("OK: " + description);
+        }
+        BuildTest("Zielrevision erreicht", 26300, 10248, true);
+        BuildTest("Neuere Revision", 26300, 10300, true, kind: "Security Update");
+        BuildTest("Revision zu alt", 26300, 10247, false);
+        BuildTest("Anderer Build", 26400, 10300, false);
+        BuildTest("KB noch offen", 26300, 10248, false, pending: true);
+        BuildTest("Onlineprüfung fehlt", 26300, 10248, false, online: false);
+        BuildTest("Andere Komponente", 26300, 10248, false, kind: ".NET Sicherheitsupdate");
         return $"Alle {results.Count} Windows-Verlaufstests erfolgreich.\n" + string.Join("\n", results);
     }
 }
