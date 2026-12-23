@@ -215,7 +215,7 @@ public sealed class CustomerCheckupPdfReportService :
             customerSection,
             comparison);
 
-        if (comparison.AfterScoringVersion == 5 && visit.AfterCheckup is { } scan)
+        if (comparison.AfterScoringVersion >= 5 && visit.AfterCheckup is { } scan)
         {
             var optional = scan.Assessment.Findings.Where(f => f.Title.StartsWith("Optional:", StringComparison.Ordinal))
                 .Select(f => f.Title).Distinct().ToList();

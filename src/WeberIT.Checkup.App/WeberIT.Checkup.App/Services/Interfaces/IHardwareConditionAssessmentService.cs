@@ -10,5 +10,5 @@ public interface IHardwareConditionAssessmentService
         string PlanningSummary
     ) Assess(
         CheckupSession checkupSession,
-        IReadOnlyCollection<CheckupFinding> findings, bool includeSensors = false);
+        IReadOnlyCollection<CheckupFinding> findings, bool includeSensors = false, bool scoreHealth = false);
 }

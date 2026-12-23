@@ -4,7 +4,7 @@ namespace WeberIT.Checkup.App.Services.Assessment;
 
 internal static class HealthAssessment
 {
-    internal static void Apply(CheckupSession session, CheckupAssessment assessment)
+    internal static void Apply(CheckupSession session, CheckupAssessment assessment, bool scoreHealth = false)
     {
         foreach (var finding in assessment.Findings)
         {
@@ -42,7 +42,7 @@ internal static class HealthAssessment
                         ? $"{reason}. Datensicherung und Zustand des Laufwerks umgehend prüfen."
                         : $"{reason}. Messwerte und Herstellerdiagnose prüfen.",
                     Category = FindingCategory.Storage, Severity = severity,
-                    AssessmentTarget = severity >= FindingSeverity.Warning
+                    AssessmentTarget = (severity >= FindingSeverity.Warning || scoreHealth && severity == FindingSeverity.Recommendation)
                         ? FindingAssessmentTarget.HardwareCondition : FindingAssessmentTarget.InformationOnly
                 });
             }
@@ -53,27 +53,44 @@ internal static class HealthAssessment
                     ? FindingSeverity.Critical : FindingSeverity.Warning);
             if (h.WearPercent >= 100)
                 Report("wear", "Nennverschleiß erreicht", FindingSeverity.Warning);
+            else if (scoreHealth && h.WearPercent is >= 80)
+                Report("wear", "Erhöhter Nennverschleiß", FindingSeverity.Recommendation);
             if (h.ReadErrors > 0 || h.WriteErrors > 0 || h.MediaErrors > 0)
                 Report("errors", "Gespeicherte Fehlerzähler prüfen", FindingSeverity.Recommendation);
         }
 
         var health = session.HardwareInformation.Health;
         if (health is null) return;
+        var batterySeverity = !scoreHealth ? FindingSeverity.Information
+            : health.Batteries.Any(b => b.CapacityPercent is < 60) ? FindingSeverity.Warning
+            : health.Batteries.Any(b => b.CapacityPercent is < 80) ? FindingSeverity.Recommendation
+            : FindingSeverity.Information;
         if (health.Batteries.Any(b => b.CapacityPercent is < 100))
             assessment.Findings.Add(new()
             {
                 Code = "hardware.battery.capacity", CauseGroup = "hardware.battery.capacity",
-                Category = FindingCategory.Hardware, Severity = FindingSeverity.Information,
-                AssessmentTarget = FindingAssessmentTarget.InformationOnly,
+                Category = FindingCategory.Hardware, Severity = batterySeverity,
+                AssessmentTarget = batterySeverity == FindingSeverity.Information
+                    ? FindingAssessmentTarget.InformationOnly : FindingAssessmentTarget.HardwareCondition,
                 Title = "Akkukapazität unter Auslegung", Description = health.BatteryText
             });
+        // Score only evidence with direct CPU/memory relevance. Generic or display-driver
+        // events remain diagnostic hints, not an assumed hardware defect.
+        var scoredEvents = scoreHealth && health.LogAvailable && session.ScanDate is DateTime date
+            ? health.Events.Where(e => e.Latest >= date.AddDays(-7) && e.Latest <= date
+                && (e.Level <= 2 || e.Count > 1)
+                && (e.Provider == "Microsoft-Windows-WHEA-Logger" && e.Context == "WHEA mit Prozessorbezug"
+                    || e.Provider == "Microsoft-Windows-MemoryDiagnostics-Results" && e.Level <= 2)).ToList()
+            : new List<HardwareEventGroup>();
         if (health.LogAvailable && session.ScanDate is DateTime scan && health.Events.Any(e =>
             e.Latest >= scan.AddDays(-7) && e.Latest <= scan && (e.Level <= 2 || e.Count > 1)))
             assessment.Findings.Add(new()
             {
                 Code = "hardware.events.review", CauseGroup = "hardware.events.review",
-                Category = FindingCategory.Hardware, Severity = FindingSeverity.Recommendation,
-                AssessmentTarget = FindingAssessmentTarget.InformationOnly,
+                Category = FindingCategory.Hardware, Severity = scoredEvents.Any(e => e.Level <= 2)
+                    ? FindingSeverity.Warning : FindingSeverity.Recommendation,
+                AssessmentTarget = scoredEvents.Count > 0
+                    ? FindingAssessmentTarget.HardwareCondition : FindingAssessmentTarget.InformationOnly,
                 Title = "Hardwareereignisse prüfen",
                 Description = "Ein Fehler oder eine wiederholte Warnung mit aktuellem Eintrag wurde protokolliert. "
                     + "Zeitpunkt und Häufigkeit im Systemprotokoll prüfen. Ein Defekt ist damit nicht bestätigt."
@@ -86,7 +103,7 @@ internal static class HealthAssessment
     internal static bool HasCondition(PhysicalDriveInformation disk) =>
         HasWindowsStatus(disk) || disk.Health?.PredictFailure is not null || disk.Health?.CriticalWarning is not null;
 
-    internal static void DescribeCoverage(CheckupSession session, CheckupAssessment assessment)
+    internal static void DescribeCoverage(CheckupSession session, CheckupAssessment assessment, bool scoreHealth = false)
     {
         var disks = session.StorageInformation.PhysicalDrives.Where(d => !d.IsExcludedFromAssessment).ToList();
         var condition = assessment.HardwareCondition;
@@ -101,22 +118,39 @@ internal static class HealthAssessment
             condition.DataQuality = AssessmentDataQuality.NotAvailable;
             condition.Summary = "Kein belastbarer physischer Laufwerkszustand verfügbar.";
         }
-        else if (condition.Score.HasValue && (known < disks.Count || health is not { LogAvailable: true, LogTruncated: false }))
+        else if (condition.Score.HasValue && (known < disks.Count || health is not { LogAvailable: true, LogTruncated: false }
+            || scoreHealth && (disks.Any(d => d.Health?.PredictFailure is null && d.Health?.CriticalWarning is null)
+                || health is not { BatteryQueryComplete: true }
+                || health.Batteries.Any(b => !b.CapacityPercent.HasValue))))
         {
             condition.DataQuality = AssessmentDataQuality.Limited;
         }
         condition.Summary += $" Laufwerkszustand auswertbar: {known} von {disks.Count}. "
-            + "Die Bewertung umfasst nur verfügbare Daten. Ereignisse und Akkukapazität dienen der Einordnung.";
+            + (scoreHealth ? "Die Bewertung umfasst nur verfügbare Daten einschließlich auswertbarer Akku- und relevanter Hardwareereignisse."
+                : "Die Bewertung umfasst nur verfügbare Daten. Ereignisse und Akkukapazität dienen der Einordnung.");
+        if (scoreHealth)
+            condition.Summary += $" SMART/NVMe-Status: {disks.Count(d => d.Health?.PredictFailure is not null || d.Health?.CriticalWarning is not null)} von {disks.Count}; "
+                + $"Verschleißwert: {disks.Count(d => d.Health?.WearPercent is not null)} von {disks.Count}. "
+                + (health is { BatteryQueryComplete: true, Batteries.Count: 0 } ? "Kein auswertbarer Akku vorhanden. "
+                    : $"Akkukapazität: {health?.Batteries.Count(b => b.CapacityPercent.HasValue) ?? 0} von {health?.Batteries.Count ?? 0}. ")
+                + (health is { LogAvailable: true, LogTruncated: false } ? "Hardwareprotokoll ausgewertet." : "Hardwareprotokoll fehlt oder ist unvollständig.");
         if (condition.DataQuality != AssessmentDataQuality.Good
             && assessment.HardwarePlanningHorizon == HardwarePlanningHorizon.LongTermSuitable)
         {
             assessment.HardwarePlanningHorizon = HardwarePlanningHorizon.NotAvailable;
             assessment.HardwarePlanningSummary = "Für eine langfristige Einschätzung fehlen Messwerte.";
         }
+        if (scoreHealth && assessment.HardwarePlanningHorizon == HardwarePlanningHorizon.LongTermSuitable
+            && assessment.Findings.Any(f => f.AssessmentTarget == FindingAssessmentTarget.HardwareCondition
+                && f.Severity >= FindingSeverity.Recommendation))
+        {
+            assessment.HardwarePlanningHorizon = HardwarePlanningHorizon.NotAvailable;
+            assessment.HardwarePlanningSummary = "Vor einer langfristigen Einschätzung die erkannten Hardwarebefunde prüfen.";
+        }
         if (condition.Score.HasValue && known == disks.Count && assessment.Findings.Any(f => f.Code is "hardware.memory.very-low"
             or "hardware.memory.upgrade-recommended" or "hardware.storage.relevant-hdd")
             && !assessment.Findings.Any(f => f.AssessmentTarget == FindingAssessmentTarget.HardwareCondition
-                && f.Severity >= FindingSeverity.Warning))
+                && f.Severity >= (scoreHealth ? FindingSeverity.Recommendation : FindingSeverity.Warning)))
         {
             assessment.HardwarePlanningHorizon = HardwarePlanningHorizon.ConsiderUpgrade;
             assessment.HardwarePlanningSummary = string.Join(" · ", assessment.Findings

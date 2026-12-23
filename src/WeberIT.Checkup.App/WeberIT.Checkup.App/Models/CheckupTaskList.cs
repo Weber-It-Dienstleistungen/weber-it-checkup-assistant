@@ -603,6 +603,12 @@ public class CheckupTaskList : INotifyPropertyChanged
         CheckupTaskStatus status,
         string statusReason,
         string technicianNote)
+        => ChangeTaskStatus(task, status, statusReason, technicianNote, true);
+
+    // Used only when the caller persists the whole device and owns rollback.
+    internal void ChangeTaskStatus(
+        CheckupTask task, CheckupTaskStatus status, string statusReason,
+        string technicianNote, bool requestPersistence)
     {
         EnsureTaskBelongsToList(
             task);
@@ -628,7 +634,7 @@ public class CheckupTaskList : INotifyPropertyChanged
 
         try
         {
-            RequestPersistence();
+            if (requestPersistence) RequestPersistence();
         }
         catch
         {
@@ -642,6 +648,14 @@ public class CheckupTaskList : INotifyPropertyChanged
 
             throw;
         }
+    }
+
+    internal void RestoreTaskStatusAfterFailedSave(CheckupTask task, CheckupTaskStatus status,
+        DateTime? changedAt, string reason, string note)
+    {
+        EnsureTaskBelongsToList(task);
+        task.RestoreStatus(status, changedAt, reason, note);
+        NotifySummaryChanged();
     }
 
     public void AddTaskActionResult(

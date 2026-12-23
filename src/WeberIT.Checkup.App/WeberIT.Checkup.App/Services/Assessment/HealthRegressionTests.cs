@@ -31,7 +31,7 @@ public static class HealthRegressionTests
         scan.StorageInformation.PhysicalDrives.Add(drive);
         CheckupAssessment Assess() => scan.Assessment = service.Assess(scan);
         var entry = Assess();
-        Test("V5: RAM, HDD und Betriebsstunden neutral", entry.ScoringVersion == 5
+        Test("V6: RAM, HDD und Betriebsstunden neutral", entry.ScoringVersion == 6
             && entry.HardwareCondition.Score == 100 && entry.Findings.Count(f => f.Title.StartsWith("Optional:")) == 2);
         Test("Keine Pflichtaufgabe zur Aufrüstung", !scan.TaskList.Tasks.Any(t => t.TaskCode.StartsWith("task.hardware.")));
         var visit = new CustomerCheckupVisit { StartedAt = now, BeforeCheckup = CheckupSnapshot.Capture(scan) };
@@ -73,7 +73,38 @@ public static class HealthRegressionTests
         drive.Health.PredictFailure = null;
         drive.HealthStatus = StorageHealthStatus.Healthy;
         drive.Health.MediaErrors = 1;
-        Test("Historischer Fehlerzähler neutral", Assess().HardwareCondition.Score == 100);
+        Test("Nicht korrigierbare Fehler als Prüfbedarf gewichtet", Assess().HardwareCondition.Score < 100);
+        drive.Health.MediaErrors = null;
+        drive.Health.WearPercent = 85;
+        var wearScore = Assess().HardwareCondition.Score;
+        Test("Erhöhter Verschleiß gewichtet", wearScore < 100);
+        drive.Health.MediaErrors = 1;
+        Test("Datenträgerbefunde werden nicht doppelt abgezogen", Assess().HardwareCondition.Score == wearScore);
+        drive.Health.MediaErrors = null;
+        drive.Health.WearPercent = null;
+        health.BatteryQueryComplete = true;
+        health.Batteries.Add(new() { Design = 100, Full = 100 });
+        Test("Gesunder Akku neutral", Assess().HardwareCondition.Score == 100);
+        health.Batteries[0].Full = 70;
+        var batteryAssessment = Assess();
+        Test("Verschlissener Akku gewichtet", batteryAssessment.HardwareCondition.Score < 100
+            && batteryAssessment.Findings.Any(f => f.Code == "hardware.battery.capacity" && f.AssessmentTarget == FindingAssessmentTarget.HardwareCondition));
+        var batterySnapshot = CheckupSnapshot.Capture(scan);
+        health.Batteries[0].Full = null;
+        Test("Fehlender Akkumesswert nicht als Defekt gewertet", Assess().HardwareCondition.Score == 100
+            && !HealthComparison.SameCoverage(batterySnapshot, CheckupSnapshot.Capture(scan)));
+        health.Batteries.Clear();
+        var v5Visit = new CustomerCheckupVisit { StartedAt = now, BeforeCheckup = CheckupSnapshot.Capture(scan) };
+        v5Visit.BeforeCheckup.ScanDate = now;
+        v5Visit.BeforeCheckup.Assessment.ScoringVersion = 5;
+        var v5After = CheckupSnapshot.Capture(scan).RestoreAsSession();
+        v5After.ScanDate = now.AddMinutes(10);
+        v5After.HardwareInformation.Health!.Batteries.Add(new() { Design = 100, Full = 50 });
+        var v5Working = CheckupSnapshot.Capture(scan).RestoreAsSession();
+        v5Working.CustomerCheckupVisits.Add(v5Visit);
+        var v5Result = service.AssessCompletion(v5After, v5Working, v5Visit, new DateTimeOffset(now.AddMinutes(5)));
+        Test("V5 bleibt trotz neuer V6-Regeln unverändert", v5Result.ScoringVersion == 5 && v5Result.HardwareCondition.Score == 100
+            && !v5After.TaskList.Tasks.Any(t => t.TaskCode == "task.hardware.battery"));
         drive.Health.WearPercent = 100;
         Test("Nennverschleiß als Warnung", Assess().HardwareCondition.Score < 100);
         drive.Health.WearPercent = null;
@@ -82,6 +113,10 @@ public static class HealthRegressionTests
         health.Events[0].Latest = now.AddHours(-2);
         Test("Aktueller Fehler zur Prüfung", Assess().Findings.Any(f => f.Code == "hardware.events.review")
             && scan.Assessment.HardwareCondition.Score == 100);
+        health.Events[0].Provider = "Microsoft-Windows-WHEA-Logger";
+        health.Events[0].Context = "WHEA mit Prozessorbezug";
+        Test("Belastbare WHEA-Ereignisse gewichtet", Assess().HardwareCondition.Score < 100);
+        health.Events.Clear();
         Test("Akku ohne Nennwert", new BatteryHealth { Design = 0, Full = 40 }.CapacityPercent is null);
         Test("Akkuverhältnis", new BatteryHealth { Design = 50, Full = 40 }.CapacityPercent == 80);
         var bytes = new byte[560];

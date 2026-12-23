@@ -144,6 +144,42 @@ public static class ManualProgramUpdateVerificationRegressionTests
             session.TaskList.Tasks.Single().ActionResults.Single().Status = CheckupTaskActionStatus.Failed;
             Require(ProgramUpdatePackageWorkStatusService.Evaluate(scan.ScanInformation, session.TaskList).Single().CanOfferInstallation);
         });
+        Run("Windows-Terminal: registrierte neuere AppX-Version löst widersprüchliches Angebot auf", () =>
+        {
+            var (session, _, update) = Scenario("1.25.3521.0");
+            update.PackageId = "Microsoft.WindowsTerminal";
+            update.InstalledVersion = "1.25.3131.0";
+            var info = session.ProgramUpdateInformation;
+            ProgramUpdateInformationProvider.ReconcileTerminalVersion(info, "1.25.3521.0");
+            Require(info.AvailableUpdates.Count == 0 && info.AvailableUpdateCount == 0
+                && info.AnalysisDetails.Contains("1.25.3131.0") && info.AnalysisDetails.Contains("1.25.3521.0"));
+        });
+        Run("Terminal: unter Ziel, mehrdeutige oder fehlende Registrierung bleiben offen", () =>
+        {
+            var (session, _, update) = Scenario("1.25.3521.0");
+            update.PackageId = "Microsoft.WindowsTerminal";
+            foreach (var output in new[] { "1.25.3131.0", "1.25.3521.0\n1.25.3521.0", null })
+                ProgramUpdateInformationProvider.ReconcileTerminalVersion(session.ProgramUpdateInformation, output);
+            Require(session.ProgramUpdateInformation.AvailableUpdateCount == 1);
+            update.PackageId = "Microsoft.WindowsTerminal.Preview";
+            ProgramUpdateInformationProvider.ReconcileTerminalVersion(session.ProgramUpdateInformation, "1.26.0.0");
+            Require(session.ProgramUpdateInformation.AvailableUpdateCount == 1);
+        });
+        Run("Zuverlässiger Nullbefund schließt Aufgabe; neue oder unklare Prüfung öffnet sie wieder", () =>
+        {
+            var (session, visit, _) = Scenario();
+            var task = session.TaskList.Tasks.Single();
+            var zero = Rescan(visit, null);
+            ProgramUpdateIntermediateScanService.ReconcileTask(session.TaskList, zero);
+            Require(task.Status == CheckupTaskStatus.Completed);
+            Require(session.ProgramUpdateInformation.AvailableUpdateCount == 1);
+            ProgramUpdateIntermediateScanService.ReconcileTask(session.TaskList, Rescan(visit, "2.3"));
+            Require(task.Status == CheckupTaskStatus.Open);
+            ProgramUpdateIntermediateScanService.ReconcileTask(session.TaskList, zero);
+            zero.ScanInformation.IsAnalysisSuccessful = false;
+            ProgramUpdateIntermediateScanService.ReconcileTask(session.TaskList, zero);
+            Require(task.Status == CheckupTaskStatus.Open);
+        });
         return $"Alle {results.Count} manuellen Versionspruefungs-Regressionstests erfolgreich."
             + Environment.NewLine + string.Join(Environment.NewLine, results);
     }

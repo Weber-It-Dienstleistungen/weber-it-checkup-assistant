@@ -121,6 +121,16 @@ public static class ProgramUpdatePackageWorkStatusService
                 continue;
             }
 
+            if (ProgramVersionComparison.MeetsTarget(update.InstalledVersion, update.AvailableVersion))
+            {
+                statuses.Add(new ProgramUpdatePackageWorkStatus
+                {
+                    Update = update, State = ProgramUpdatePackageWorkState.SourceConflict,
+                    Explanation = "Die gemeldete installierte Version erreicht bereits das Ziel. Keine erneute Installation; Quellenkonflikt prüfen."
+                });
+                continue;
+            }
+
             var confirmation = taskList.Tasks
                 .SelectMany(task => ManualProgramUpdateVerificationService.FindProofs(task, update))
                 .OrderByDescending(action => action.FinishedAt)

@@ -131,7 +131,7 @@ public static class CheckupTaskGenerator
             finding);
 
         if (finding.Severity == FindingSeverity.Information && finding.Code is
-            "hardware.memory.very-low" or "hardware.memory.upgrade-recommended" or "hardware.storage.relevant-hdd")
+            "hardware.memory.very-low" or "hardware.memory.upgrade-recommended" or "hardware.storage.relevant-hdd" or "hardware.battery.capacity")
             return null;
 
         var template = finding.Code.StartsWith("hardware.storage.sensor-", StringComparison.Ordinal)
@@ -288,6 +288,10 @@ public static class CheckupTaskGenerator
                     "Kontrollierten Neustart durchführen",
                     CheckupTaskPriority.Recommended,
                     CheckupTaskCategory.Restart),
+
+            "hardware.battery.capacity" =>
+                new TaskTemplate("task.hardware.battery", "Akkuzustand prüfen",
+                    CheckupTaskPriority.Recommended, CheckupTaskCategory.Hardware),
 
             "hardware.events.review" =>
                 new TaskTemplate("task.hardware.events", "Hardwareereignisse prüfen",

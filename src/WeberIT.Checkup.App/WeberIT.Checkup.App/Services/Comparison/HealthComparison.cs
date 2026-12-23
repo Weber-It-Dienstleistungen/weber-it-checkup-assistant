@@ -17,12 +17,20 @@ internal static class HealthComparison
                 d.Health?.CriticalWarning.HasValue, d.Health?.WearPercent.HasValue,
                 d.Health?.ReadErrors.HasValue, d.Health?.WriteErrors.HasValue, d.Health?.MediaErrors.HasValue))
             .OrderBy(k => k, StringComparer.Ordinal);
-        return Keys(before).SequenceEqual(Keys(after));
+        if (!Keys(before).SequenceEqual(Keys(after))) return false;
+        if (before.Assessment.ScoringVersion < 6) return true;
+        static string Coverage(CheckupSnapshot scan)
+        {
+            var health = scan.HardwareInformation.Health;
+            return health is null ? "missing" : $"{health.BatteryQueryComplete}|{health.Batteries.Count}|"
+                + $"{health.Batteries.Count(b => b.CapacityPercent.HasValue)}|{health.LogAvailable}|{health.LogTruncated}";
+        }
+        return Coverage(before) == Coverage(after);
     }
 
     internal static string Describe(CheckupSnapshot before, CheckupSnapshot after)
     {
-        if (before.Assessment.ScoringVersion != 5 || after.Assessment.ScoringVersion != 5) return "";
+        if (before.Assessment.ScoringVersion < 5 || after.Assessment.ScoringVersion < 5) return "";
         var lines = new List<string>();
         void Add(string title, CheckupSnapshot scan)
         {

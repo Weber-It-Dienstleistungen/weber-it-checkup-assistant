@@ -89,7 +89,7 @@ public class HardwareConditionAssessmentService :
         string PlanningSummary
     ) Assess(
         CheckupSession checkupSession,
-        IReadOnlyCollection<CheckupFinding> findings, bool includeSensors = false)
+        IReadOnlyCollection<CheckupFinding> findings, bool includeSensors = false, bool scoreHealth = false)
     {
         ArgumentNullException.ThrowIfNull(
             checkupSession);
@@ -97,8 +97,20 @@ public class HardwareConditionAssessmentService :
         ArgumentNullException.ThrowIfNull(
             findings);
 
+        // V6 adds only applicable health areas; no battery means no denominator penalty.
+        var assessmentAreas = AssessmentAreas.ToList();
+        if (scoreHealth)
+        {
+            if (checkupSession.HardwareInformation.Health is not { BatteryQueryComplete: true, Batteries.Count: 0 })
+                assessmentAreas.Add(new("hardware.battery", "Akkuzustand", 20,
+                    session => session.HardwareInformation.Health?.Batteries.Any(b => b.CapacityPercent.HasValue) == true,
+                    finding => finding.Code == "hardware.battery.capacity"));
+            assessmentAreas.Add(new("hardware.events", "Hardwareereignisse", 20,
+                session => session.HardwareInformation.Health is { LogAvailable: true } && session.ScanDate.HasValue,
+                finding => finding.Code == "hardware.events.review"));
+        }
         var availableAreas =
-            AssessmentAreas
+            assessmentAreas
                 .Where(
                     area =>
                         includeSensors && area.Code == "hardware.storage.health"
@@ -123,7 +135,7 @@ public class HardwareConditionAssessmentService :
          */
 
         var evaluatedAreaCodes =
-            AssessmentAreas
+            assessmentAreas
                 .Select(area => area.Code)
                 .ToList();
 
@@ -138,7 +150,7 @@ public class HardwareConditionAssessmentService :
 
         var dataQuality =
             DetermineDataQuality(
-                availableAreas.Count);
+                availableAreas.Count(area => AssessmentAreas.Any(original => original.Code == area.Code)));
 
         if (availableWeight
             < MinimumAvailableWeightForScore)
@@ -160,7 +172,7 @@ public class HardwareConditionAssessmentService :
                         + "auswertbare Hardwarebereiche zur Verfügung.",
 
                     EvaluatedAreaCount =
-                        AssessmentAreas.Count,
+                        assessmentAreas.Count,
 
                     AvailableAreaCount =
                         availableAreas.Count,
@@ -259,7 +271,7 @@ public class HardwareConditionAssessmentService :
                         dataQuality),
 
                 EvaluatedAreaCount =
-                    AssessmentAreas.Count,
+                    assessmentAreas.Count,
 
                 AvailableAreaCount =
                     availableAreas.Count,

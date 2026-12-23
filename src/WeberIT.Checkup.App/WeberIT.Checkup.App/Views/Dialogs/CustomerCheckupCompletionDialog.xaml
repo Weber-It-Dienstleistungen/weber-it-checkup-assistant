@@ -286,7 +286,7 @@
                         FontSize="21"
                         FontWeight="SemiBold"
                         Foreground="{StaticResource TextPrimaryBrush}"
-                        Text="Kundencheckup vorbereiten" />
+                        TextWrapping="Wrap" Text="Kundencheckup vorbereiten" />
 
                     <TextBlock
                         Margin="0,4,0,0"
@@ -688,10 +688,10 @@
                                         <Grid>
 
                                             <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="210" />
-                                                <ColumnDefinition Width="120" />
+                                                <ColumnDefinition Width="2*" />
+                                                <ColumnDefinition Width="*" />
                                                 <ColumnDefinition Width="28" />
-                                                <ColumnDefinition Width="120" />
+                                                <ColumnDefinition Width="*" />
                                                 <ColumnDefinition Width="*" />
                                             </Grid.ColumnDefinitions>
 
@@ -717,7 +717,7 @@
                                                 HorizontalAlignment="Center"
                                                 VerticalAlignment="Center"
                                                 Foreground="{StaticResource TextSecondaryBrush}"
-                                                Text="{Binding BeforeFindingText, Mode=OneWay}" />
+                                                TextWrapping="Wrap" Text="{Binding BeforeFindingText, Mode=OneWay}" />
 
                                             <TextBlock
                                                 Grid.Column="2"
@@ -732,7 +732,7 @@
                                                 HorizontalAlignment="Center"
                                                 VerticalAlignment="Center"
                                                 Foreground="{StaticResource TextSecondaryBrush}"
-                                                Text="{Binding AfterFindingText, Mode=OneWay}" />
+                                                TextWrapping="Wrap" Text="{Binding AfterFindingText, Mode=OneWay}" />
 
                                             <TextBlock
                                                 Grid.Column="4"
@@ -740,7 +740,7 @@
                                                 HorizontalAlignment="Right"
                                                 VerticalAlignment="Center"
                                                 FontWeight="SemiBold"
-                                                Text="{Binding StatusText, Mode=OneWay}">
+                                                TextWrapping="Wrap" Text="{Binding StatusText, Mode=OneWay}">
 
                                                 <TextBlock.Style>
 
@@ -898,8 +898,8 @@
 
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="*" />
-                                                <ColumnDefinition Width="140" />
-                                                <ColumnDefinition Width="180" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="1.5*" />
                                             </Grid.ColumnDefinitions>
 
                                             <StackPanel Grid.Column="0">
@@ -914,7 +914,7 @@
                                                     Margin="0,3,0,0"
                                                     FontSize="10"
                                                     Foreground="{StaticResource TextMutedBrush}"
-                                                    Text="{Binding AreaText, Mode=OneWay}" />
+                                                    TextWrapping="Wrap" Text="{Binding AreaText, Mode=OneWay}" />
 
                                             </StackPanel>
 
@@ -923,14 +923,14 @@
                                                 HorizontalAlignment="Center"
                                                 VerticalAlignment="Center"
                                                 Foreground="{StaticResource TextSecondaryBrush}"
-                                                Text="{Binding SeverityText, Mode=OneWay}" />
+                                                TextWrapping="Wrap" Text="{Binding SeverityText, Mode=OneWay}" />
 
                                             <TextBlock
                                                 Grid.Column="2"
                                                 HorizontalAlignment="Right"
                                                 VerticalAlignment="Center"
                                                 FontWeight="SemiBold"
-                                                Text="{Binding StatusText, Mode=OneWay}">
+                                                TextWrapping="Wrap" Text="{Binding StatusText, Mode=OneWay}">
 
                                                 <TextBlock.Style>
 
@@ -1104,22 +1104,16 @@
                             Style="{StaticResource FormTextBoxStyle}"
                             Text="{Binding NextSteps, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
 
-                        <Grid>
-
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="260" />
-                                <ColumnDefinition Width="20" />
-                                <ColumnDefinition Width="*" />
-                            </Grid.ColumnDefinitions>
-
-                            <StackPanel Grid.Column="0">
+                        <StackPanel>
+                            <StackPanel MaxWidth="340" HorizontalAlignment="Left">
 
                                 <TextBlock
                                     Text="Nächster Checkup-Termin"
                                     Style="{StaticResource FormLabelTextStyle}" />
 
                                 <DatePicker
-                                    Height="40"
+                                    MinWidth="180"
+                                    MinHeight="40"
                                     Background="{StaticResource SurfaceSecondaryBrush}"
                                     Foreground="{StaticResource TextPrimaryBrush}"
                                     BorderBrush="{StaticResource BorderBrush}"
@@ -1128,6 +1122,13 @@
                                     SelectedDate="{Binding NextCheckupDate, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}">
 
                                     <DatePicker.Resources>
+                                        <!-- Do not inherit the application-wide large action-button template in the calendar. -->
+                                        <Style TargetType="{x:Type Button}">
+                                            <Setter Property="MinWidth" Value="0" />
+                                            <Setter Property="MinHeight" Value="0" />
+                                            <Setter Property="Padding" Value="2" />
+                                            <Setter Property="Foreground" Value="#0F172A" />
+                                        </Style>
 
                                         <Style TargetType="{x:Type DatePickerTextBox}">
 
@@ -1168,15 +1169,13 @@
                             </StackPanel>
 
                             <TextBlock
-                                Grid.Column="2"
-                                VerticalAlignment="Bottom"
-                                Margin="0,0,0,8"
+                                Margin="0,8,0,8"
                                 FontSize="11"
                                 Foreground="{StaticResource TextMutedBrush}"
                                 Text="Der Termin muss nach dem Nachher-Scan liegen."
                                 TextWrapping="Wrap" />
 
-                        </Grid>
+                        </StackPanel>
 
                         <Border
                             Margin="0,16,0,0"
@@ -1223,43 +1222,29 @@
 
                 </Border>
 
+                <TextBlock Margin="0,10,0,0" TextWrapping="Wrap" Foreground="{StaticResource TextMutedBrush}"
+                    Text="Nachher-Scan und Angaben werden als Entwurf gespeichert; noch kein PDF und kein endgültiger Abschluss." />
             </StackPanel>
 
         </ScrollViewer>
 
         <Border
             Grid.Row="2"
-            Padding="28,18"
+            Padding="12,8"
             Background="{StaticResource SurfaceBrush}"
             BorderBrush="{StaticResource BorderBrush}"
             BorderThickness="0,1,0,0">
 
-            <Grid>
-
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="12" />
-                    <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
-
-                <TextBlock
-                    Grid.Column="0"
-                    VerticalAlignment="Center"
-                    FontSize="12"
-                    Foreground="{StaticResource TextMutedBrush}"
-                    Text="Nachher-Scan und Angaben werden als Entwurf gespeichert; noch kein PDF und kein endgültiger Abschluss."
-                    TextWrapping="Wrap" />
-
+            <WrapPanel HorizontalAlignment="Right">
                 <Button
-                    Grid.Column="1"
-                    Width="120"
+                    Margin="4"
+                    MinWidth="120"
                     Height="40"
                     Content="Abbrechen"
                     IsCancel="True" />
 
                 <Button
-                    Grid.Column="3"
+                    Margin="4"
                     MinWidth="180"
                     Height="40"
                     Content="Entwurf speichern"
@@ -1267,7 +1252,7 @@
                     Style="{StaticResource AccentButtonStyle}"
                     Click="SaveDraftButton_OnClick" />
 
-            </Grid>
+            </WrapPanel>
 
         </Border>
 

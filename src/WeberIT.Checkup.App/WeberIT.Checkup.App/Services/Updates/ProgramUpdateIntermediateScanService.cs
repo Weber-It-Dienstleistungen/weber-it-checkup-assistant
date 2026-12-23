@@ -271,8 +271,15 @@ public sealed class ProgramUpdateIntermediateScanService
         device.UpdatedAt =
             DateTime.Now;
 
+        var programTask = session.TaskList.Tasks.Where(t => t.TaskCode == ManualProgramUpdateVerificationService.TaskCode).Take(2).ToList();
+        var task = programTask.Count == 1 ? programTask[0] : null;
+        var previousStatus = task?.Status;
+        var previousChangedAt = task?.StatusChangedAt;
+        var previousReason = task?.StatusReason;
+        var previousNote = task?.TechnicianNote;
         try
         {
+            ReconcileTask(session.TaskList, recordedScan, requestPersistence: false);
             var saved =
                 _customerService.UpdateCustomerDevice(
                     customer.Id,
@@ -301,6 +308,9 @@ public sealed class ProgramUpdateIntermediateScanService
 
             device.UpdatedAt =
                 previousUpdatedAt;
+            if (task is not null && previousStatus.HasValue)
+                session.TaskList.RestoreTaskStatusAfterFailedSave(task, previousStatus.Value,
+                    previousChangedAt, previousReason!, previousNote!);
 
             throw;
         }
@@ -310,6 +320,22 @@ public sealed class ProgramUpdateIntermediateScanService
         // =============================================
 
         return recordedScan;
+    }
+
+    internal const string AutomaticCompletionReason = "Zuverlässige Programmupdate-Zwischenprüfung: kein ausstehendes Update erkannt.";
+
+    internal static void ReconcileTask(CheckupTaskList taskList, ProgramUpdateIntermediateScan scan, bool requestPersistence = true)
+    {
+        var tasks = taskList.Tasks.Where(t => t.TaskCode == ManualProgramUpdateVerificationService.TaskCode).ToList();
+        if (tasks.Count != 1) return;
+        var task = tasks[0];
+        var noUpdates = scan.IsReliable && scan.ConfirmedAvailableUpdateCount == 0
+            && scan.ScanInformation.AnalysisDate is DateTime measured
+            && !task.ActionResults.Any(a => a.FinishedAt >= new DateTimeOffset(measured));
+        if (noUpdates && task.Status == CheckupTaskStatus.Open)
+            taskList.ChangeTaskStatus(task, CheckupTaskStatus.Completed, AutomaticCompletionReason, task.TechnicianNote, requestPersistence);
+        else if (!noUpdates && task.Status == CheckupTaskStatus.Completed && task.StatusReason == AutomaticCompletionReason)
+            taskList.ChangeTaskStatus(task, CheckupTaskStatus.Open, "Neue Prüfung: Updatebedarf oder unklarer Befund.", task.TechnicianNote, requestPersistence);
     }
 
     /// <summary>

@@ -130,7 +130,48 @@ public class ProgramUpdateInformationProvider :
                 ],
                 AnalysisTimeoutMilliseconds);
 
-        return ApplyUpgradeListingResult(information, analysisResult);
+        var evaluated = ApplyUpgradeListingResult(information, analysisResult);
+        if (evaluated.IsAnalysisSuccessful && !evaluated.IsResultTruncated
+            && evaluated.AvailableUpdates.Any(IsWindowsTerminal))
+        {
+            // Fixed, read-only command: current user, stable Terminal only, exact package family.
+            var powershell = System.IO.Path.Combine(Environment.SystemDirectory,
+                "WindowsPowerShell", "v1.0", "powershell.exe");
+            var terminal = RunWinget(["-NoProfile", "-NonInteractive", "-Command",
+                "$ErrorActionPreference='Stop'; Get-AppxPackage -Name Microsoft.WindowsTerminal | "
+                + "Where-Object { $_.PackageFamilyName -eq 'Microsoft.WindowsTerminal_8wekyb3d8bbwe' -and -not $_.IsFramework -and -not $_.IsResourcePackage -and $_.Status -eq 'Ok' } | "
+                + "ForEach-Object { $_.Version.ToString() }"], VersionTimeoutMilliseconds, powershell);
+            ReconcileTerminalVersion(evaluated,
+                terminal.WasStarted && !terminal.TimedOut && terminal.ExitCode == 0
+                && string.IsNullOrWhiteSpace(terminal.StandardError) ? terminal.StandardOutput : null);
+        }
+        return evaluated;
+    }
+
+    private static bool IsWindowsTerminal(AvailableProgramUpdate update) =>
+        string.Equals(update.PackageId, "Microsoft.WindowsTerminal", StringComparison.OrdinalIgnoreCase)
+        && string.Equals(update.Source, WingetSourceName, StringComparison.OrdinalIgnoreCase);
+
+    internal static void ReconcileTerminalVersion(ProgramUpdateInformation information, string? output)
+    {
+        if (!ProgramUpdateIntermediateScan.IsReliableAnalysis(information)) return;
+        var matches = information.AvailableUpdates.Where(IsWindowsTerminal).ToList();
+        if (matches.Count != 1) return;
+        var update = matches[0];
+        var registered = output?.Trim();
+        if (!Version.TryParse(registered, out var actual) || actual.Revision < 0
+            || !Version.TryParse(update.AvailableVersion, out var target) || target.Revision < 0)
+        {
+            information.AnalysisDetails += " Windows-Terminal: registrierte AppX-Version nicht eindeutig vergleichbar; WinGet-Befund bleibt offen.";
+            return;
+        }
+
+        information.AnalysisDetails += $" Windows-Terminal: WinGet meldet {update.InstalledVersion} → {update.AvailableVersion}; "
+            + $"registrierte AppX-Version des aktuellen Benutzers: {actual}.";
+        if (actual < target) return;
+        information.AvailableUpdates.Remove(update);
+        information.AvailableUpdateCount = information.AvailableUpdates.Count;
+        information.AnalysisDetails += " Ziel nachweislich erreicht; widersprüchliches WinGet-Angebot nicht als Updatebedarf gewertet.";
     }
 
     // Ausschließlich für den ungefilterten, lesenden Aufruf
@@ -484,13 +525,13 @@ public class ProgramUpdateInformationProvider :
 
     private static WingetExecutionResult RunWinget(
         IReadOnlyCollection<string> arguments,
-        int timeoutMilliseconds)
+        int timeoutMilliseconds, string executable = "winget.exe")
     {
         try
         {
             var startInfo = new ProcessStartInfo
             {
-                FileName = "winget.exe",
+                FileName = executable,
 
                 UseShellExecute = false,
 

@@ -145,12 +145,12 @@ public partial class CheckupTaskListCard
                 allowRiskAcceptance:
                     CheckupSession.CurrentCustomerCheckupVisit is { IsInProgress: true,
                         IsCompletionPrepared: false } currentVisit
-                    && currentVisit.BeforeCheckup.Assessment.ScoringVersion is 4 or 5
+                    && currentVisit.BeforeCheckup.Assessment.ScoringVersion is 4 or 5 or 6
                     && CheckupRiskAcceptancePolicy.CanAccept(task),
                 allowStartupReview:
                     CheckupSession.CurrentCustomerCheckupVisit is { IsInProgress: true,
                         IsCompletionPrepared: false } reviewVisit
-                    && reviewVisit.BeforeCheckup.Assessment.ScoringVersion is 4 or 5
+                    && reviewVisit.BeforeCheckup.Assessment.ScoringVersion is 4 or 5 or 6
                     && CheckupRiskAcceptancePolicy.CanConfirmStartupReview(task))
             {
                 Owner =

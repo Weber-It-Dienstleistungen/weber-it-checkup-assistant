@@ -94,7 +94,7 @@ public sealed class CustomerCheckupComparisonService :
         };
 
         comparison.HealthDetails = HealthComparison.Describe(beforeCheckup, afterSnapshot);
-        if (comparison.BeforeScoringVersion == 5 && comparison.HardwareScore.IsComparable
+        if (comparison.BeforeScoringVersion >= 5 && comparison.HardwareScore.IsComparable
             && !HealthComparison.SameCoverage(beforeCheckup, afterSnapshot))
         {
             comparison.HardwareScore.IsComparable = false;
@@ -498,9 +498,10 @@ public sealed class CustomerCheckupComparisonService :
             representative,
             area);
 
-        if (beforeCheckup.Assessment.ScoringVersion == 5 && beforeFindings.Count > 0
+        if (beforeCheckup.Assessment.ScoringVersion >= 5 && beforeFindings.Count > 0
             && beforeFindings.Any(f => f.Code.StartsWith("hardware.storage.sensor-", StringComparison.Ordinal)
-                || f.Code is "hardware.storage.health-critical" or "hardware.storage.health-warning")
+                || f.Code is "hardware.storage.health-critical" or "hardware.storage.health-warning"
+                || beforeCheckup.Assessment.ScoringVersion >= 6 && (f.Code is "hardware.battery.capacity" or "hardware.events.review"))
             && !HealthComparison.SameCoverage(beforeCheckup, afterCheckup))
             afterEvaluation = AreaEvaluation.Unavailable("Laufwerk oder Messwerte nicht mehr eindeutig vergleichbar");
 
@@ -652,7 +653,7 @@ public sealed class CustomerCheckupComparisonService :
                         && action.Status == CheckupTaskActionStatus.Successful)));
 
         var isAfterEvaluable = area.Evaluate(afterCheckup).IsEvaluable
-            && !(afterCheckup.Assessment.ScoringVersion == 5 && findings.Any(f =>
+            && !(afterCheckup.Assessment.ScoringVersion >= 5 && findings.Any(f =>
                 sourceFindingCodes.Contains(f.Code) && !f.IsAfterAreaEvaluable));
         var status = DetermineTaskStatus(
             sourceTask,
@@ -1397,6 +1398,11 @@ public sealed class CustomerCheckupComparisonService :
     {
         var code = finding.Code;
         var security = snapshot.SecurityInformation;
+        if (code == "hardware.battery.capacity" && snapshot.Assessment.ScoringVersion >= 6)
+            return snapshot.HardwareInformation.Health is { BatteryQueryComplete: true } h
+                && h.Batteries.Count > 0 && h.Batteries.All(b => b.CapacityPercent.HasValue)
+                ? AreaEvaluation.Available("Akkukapazität ermittelt")
+                : AreaEvaluation.Unavailable("Akkukapazität nicht vollständig ermittelt");
         if (code == "hardware.events.review")
             return snapshot.HardwareInformation.Health is { LogAvailable: true, LogTruncated: false }
                 ? AreaEvaluation.Available("Systemprotokoll ausgewertet")
